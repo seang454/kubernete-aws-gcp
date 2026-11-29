@@ -1,0 +1,38 @@
+---
+# Argo CD and K3s configuration defaults
+
+# K3s configuration
+argocd_install_k3s: true
+k3s_version: ""  # Empty installs latest stable release
+k3s_extra_args: "--disable traefik --disable local-storage --write-kubeconfig-mode 644"
+k3s_kubeconfig_path: "/etc/rancher/k3s/k3s.yaml"
+
+# Argo CD Kubernetes resources
+argocd_version: "v2.12.6"
+argocd_namespace: "argocd"
+argocd_manifest_url: "https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_version }}/manifests/install.yaml"
+argocd_insecure: true  # Runs argocd-server with --insecure flag (ideal behind reverse proxy or internal network)
+
+# Argo CD Service exposure
+argocd_service_type: "NodePort"  # NodePort, ClusterIP, or LoadBalancer
+argocd_nodeport_http: 30080
+argocd_nodeport_https: 30443
+
+# Argo CD CLI installation
+argocd_cli_install: true
+argocd_cli_version: "v2.12.6"
+argocd_cli_install_dir: "/usr/local/bin"
+
+# Jenkins user integration (copies ~/.kube/config to /var/lib/jenkins/.kube if Jenkins exists)
+argocd_configure_jenkins_access: true
+
+# Nginx and Let's Encrypt / HTTPS settings
+argocd_enable_https: false
+argocd_domain: "argocd.example.com"
+certbot_email: "pengseangsim210@gmail.com"
+certbot_staging: false
+certbot_redirect_http_to_https: true
+argocd_certbot_verify_renewal: false
+
+# Verification
+argocd_verify_install: true

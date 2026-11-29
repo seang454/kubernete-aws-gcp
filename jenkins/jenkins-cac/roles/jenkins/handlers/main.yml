@@ -4,3 +4,9 @@
     name: nginx
     state: reloaded
   become: true
+
+- name: Restart Jenkins
+  ansible.builtin.systemd:
+    name: jenkins
+    state: restarted
+  become: true

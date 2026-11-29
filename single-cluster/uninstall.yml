@@ -239,11 +239,48 @@
         state: absent
       failed_when: false
 
+    # --------------------------------------------------------------------------
+    # Teardown MinIO S3 Object Storage Resources
+    # --------------------------------------------------------------------------
+    - name: Delete MinIO Gateway API HTTPRoutes
+      kubernetes.core.k8s:
+        api_version: gateway.networking.k8s.io/v1
+        kind: HTTPRoute
+        name: "{{ item }}"
+        namespace: "{{ minio_namespace | default('minio') }}"
+        state: absent
+      loop:
+        - minio-console-httproute
+        - minio-s3-httproute
+      failed_when: false
+
+    - name: Delete MinIO Deployment, Service and Jobs
+      kubernetes.core.k8s:
+        name: "{{ item.name }}"
+        namespace: "{{ minio_namespace | default('minio') }}"
+        kind: "{{ item.kind }}"
+        state: absent
+      loop:
+        - { kind: "Deployment", name: "{{ minio_service_name | default('minio') }}" }
+        - { kind: "Service", name: "{{ minio_service_name | default('minio') }}" }
+        - { kind: "Job", name: "{{ minio_service_name | default('minio') }}-init-buckets" }
+        - { kind: "PersistentVolumeClaim", name: "{{ minio_service_name | default('minio') }}-data" }
+        - { kind: "ServiceMonitor", name: "{{ minio_service_name | default('minio') }}-monitor" }
+      failed_when: false
+
+    - name: Delete minio Namespace
+      kubernetes.core.k8s:
+        name: "{{ minio_namespace | default('minio') }}"
+        api_version: v1
+        kind: Namespace
+        state: absent
+      failed_when: false
+
     - name: Display Teardown Summary
       ansible.builtin.debug:
         msg:
           - "======================================================================="
           - "🧹 TEARDOWN COMPLETE: ALL OBSERVABILITY COMPONENTS REMOVED!"
-          - "• Namespace '{{ k8s_monitoring_namespace | default('monitoring') }}' deleted"
+          - "• Namespaces '{{ k8s_monitoring_namespace | default('monitoring') }}' and '{{ minio_namespace | default('minio') }}' deleted"
           - "• All Helm releases, Pods, Services, and PVCs freed"
           - "======================================================================="

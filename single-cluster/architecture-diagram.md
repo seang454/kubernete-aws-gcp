@@ -35,6 +35,12 @@ flowchart TD
             routeGrafana["🔀 HTTPRoute: <code>grafana-httproute</code><br>• Hostname: <code>grafana.seang.shop</code><br>• Target: <code>prometheus-grafana:80</code>"]
             routeProm["🔀 HTTPRoute: <code>prometheus-httproute</code><br>• Hostname: <code>prometheus.seang.shop</code><br>• Target: <code>prometheus-kube-prometheus-prometheus:9090</code>"]
             routeOS["🔀 HTTPRoute: <code>opensearch-dashboards-httproute</code><br>• Hostname: <code>opensearch.seang.shop</code><br>• Target: <code>opensearch-dashboards:5601</code>"]
+            routeMinIO["🔀 HTTPRoute: <code>minio-console-httproute</code><br>• Hostname: <code>minio.seang.shop</code><br>• Target: <code>minio:9001</code>"]
+            routeS3["🔀 HTTPRoute: <code>minio-s3-httproute</code><br>• Hostname: <code>s3.seang.shop</code><br>• Target: <code>minio:9000</code>"]
+        end
+
+        subgraph MinIONS["📦 Namespace: minio (S3 Object Storage Data Lake)"]
+            minioApp["🪣 MinIO S3 Object Storage<br>• S3 API: <code>minio:9000</code> / Console: <code>minio:9001</code><br>• Buckets: <code>thanos-metrics</code>, <code>loki-data</code>, <code>tempo-data</code>, <code>opensearch-snapshots</code><br>• Storage: 20Gi Longhorn Volume"]
         end
 
         subgraph MonitoringNS["📦 Namespace: monitoring (Observability Core)"]

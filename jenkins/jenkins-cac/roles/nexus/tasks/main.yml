@@ -41,6 +41,7 @@
     dest: /etc/nginx/sites-available/nexus
     mode: "0644"
   become: true
+  notify: Reload Nginx
 
 - name: Deploy Nginx config for Nexus Docker Repo
   ansible.builtin.template:
@@ -48,6 +49,7 @@
     dest: /etc/nginx/sites-available/nexus-docker
     mode: "0644"
   become: true
+  notify: Reload Nginx
 
 - name: Enable Nexus Nginx sites
   ansible.builtin.file:
@@ -59,6 +61,7 @@
     - { src: /etc/nginx/sites-available/nexus,       dest: /etc/nginx/sites-enabled/nexus }
     - { src: /etc/nginx/sites-available/nexus-docker, dest: /etc/nginx/sites-enabled/nexus-docker }
   become: true
+  notify: Reload Nginx
 
 - name: Remove default Nginx site
   ansible.builtin.file:
@@ -220,6 +223,23 @@
       }}
   when: nexus_enable_https | bool
 
+- name: Test Nginx configuration before Nexus Certbot
+  ansible.builtin.command: nginx -t
+  changed_when: false
+  become: true
+  when:
+    - nexus_enable_https | bool
+    - nexus_ui_cert_needs_issuance | default(false) | bool
+
+- name: Ensure Nginx is reloaded before Nexus Certbot runs
+  ansible.builtin.systemd:
+    name: nginx
+    state: reloaded
+  become: true
+  when:
+    - nexus_enable_https | bool
+    - nexus_ui_cert_needs_issuance | default(false) | bool
+
 - name: Obtain Let's Encrypt certificate for Nexus UI
   ansible.builtin.command:
     cmd: >
@@ -349,13 +369,62 @@
     - nexus_admin_password | length == 0
     - nexus_initial_admin_password.stdout | default('') | length > 0
 
-- name: Select Nexus API password
+- name: Check if configured nexus_admin_password works
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/status"
+    method: GET
+    user: "{{ nexus_admin_username }}"
+    password: "{{ nexus_admin_password }}"
+    force_basic_auth: true
+    status_code: [200, 401, 403, 429]
+  register: check_configured_password
+  when: nexus_admin_password | length > 0
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Check if initial admin password works
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/status"
+    method: GET
+    user: "{{ nexus_admin_username }}"
+    password: "{{ nexus_initial_admin_password.stdout | trim }}"
+    force_basic_auth: true
+    status_code: [200, 401, 403, 429]
+  register: check_initial_password
+  when:
+    - check_configured_password.status | default(0) != 200
+    - nexus_initial_admin_password.stdout | default('') | trim | length > 0
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Change initial Nexus admin password to configured password
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/security/users/admin/change-password"
+    method: PUT
+    user: "{{ nexus_admin_username }}"
+    password: "{{ nexus_initial_admin_password.stdout | trim }}"
+    force_basic_auth: true
+    body: "{{ nexus_admin_password }}"
+    headers:
+      Content-Type: "text/plain"
+    status_code: [200, 204]
+  register: nexus_password_change_result
+  when:
+    - check_configured_password.status | default(0) != 200
+    - check_initial_password.status | default(0) == 200
+    - nexus_admin_password | length > 0
+  changed_when: true
+  no_log: true
+
+- name: Select effective Nexus API password
   ansible.builtin.set_fact:
     nexus_api_password: >-
       {{
         nexus_admin_password
-        if (nexus_admin_password | length > 0)
-        else (nexus_initial_admin_password.stdout | default(''))
+        if (check_configured_password.status | default(0) == 200 or nexus_password_change_result is changed)
+        else (nexus_initial_admin_password.stdout | default('') | trim)
       }}
   no_log: true
 
@@ -363,9 +432,9 @@
   ansible.builtin.assert:
     that:
       - nexus_api_password | length > 0
-    fail_msg: "Set nexus_admin_password after the initial Nexus admin password has been changed."
+    fail_msg: "Could not determine Nexus admin password. Set nexus_admin_password or ensure /nexus-data/admin.password exists."
 
-- name: Check Nexus authentication with the selected admin password
+- name: Check final Nexus authentication
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ nexus_port }}/service/rest/v1/status"
     method: GET
@@ -428,11 +497,7 @@
   ansible.builtin.fail:
     msg: >-
       Nexus REST authentication returned HTTP {{ nexus_auth_check_status_effective | default('unknown') }}.
-      {% if nexus_admin_password | length == 0 %}
-      The initial /nexus-data/admin.password value is no longer accepted. Set nexus_admin_password to the current admin password before rerunning this role.
-      {% else %}
       Set nexus_admin_password to the current admin password before rerunning this role.
-      {% endif %}
       If Nexus is temporarily rate-limited, wait {{ nexus_auth_retry_after_effective | default(nexus_auth_rate_limit_min_wait_seconds) }} seconds before trying again.
   when: nexus_auth_check_status_effective | default(0) | int != 200
 

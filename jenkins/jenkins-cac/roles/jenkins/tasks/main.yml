@@ -79,6 +79,30 @@
   become: true
 
 # ---- Step 4: Enable and Start Jenkins Systemd Service ----
+- name: Ensure Jenkins systemd override directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/jenkins.service.d
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Configure Jenkins systemd override for JVM memory limits
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/jenkins.service.d/override.conf
+    mode: "0644"
+    content: |
+      [Service]
+      Environment="JAVA_OPTS={{ jenkins_java_opts }}"
+  register: jenkins_systemd_override
+  become: true
+  notify: Restart Jenkins
+
+- name: Reload systemd daemon if Jenkins override changed
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: jenkins_systemd_override.changed | default(false)
+  become: true
+
 - name: Enable and start Jenkins systemd service
   ansible.builtin.systemd:
     name: jenkins

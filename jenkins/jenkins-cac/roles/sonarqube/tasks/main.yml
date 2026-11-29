@@ -17,6 +17,16 @@
     fail_msg: "Set sonarqube_domain and certbot_email before enabling SonarQube HTTPS."
   when: sonarqube_enable_https | bool
 
+- name: Ensure PostgreSQL and Python PostgreSQL libraries are installed
+  ansible.builtin.apt:
+    name:
+      - postgresql
+      - postgresql-common
+      - postgresql-contrib
+      - python3-psycopg2
+    state: present
+    update_cache: true
+
 - name: Enable and start PostgreSQL
   ansible.builtin.systemd:
     name: postgresql

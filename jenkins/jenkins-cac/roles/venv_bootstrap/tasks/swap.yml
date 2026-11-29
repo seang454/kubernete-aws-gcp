@@ -1,0 +1,80 @@
+---
+# ==============================================================================
+# Automated Swap File Configuration (Strategy 1: 16 GB Virtual Memory Safeguard)
+# ==============================================================================
+
+- name: Check if swapfile exists
+  ansible.builtin.stat:
+    path: "{{ service_config_swap_file }}"
+  register: swap_file_stat
+  when: service_config_enable_swap | bool
+
+- name: Allocate 16GB swap file via fallocate
+  ansible.builtin.command:
+    cmd: "fallocate -l {{ service_config_swap_size_gb }}G {{ service_config_swap_file }}"
+  become: true
+  when:
+    - service_config_enable_swap | bool
+    - not swap_file_stat.stat.exists
+
+- name: Ensure secure permissions on swap file (0600)
+  ansible.builtin.file:
+    path: "{{ service_config_swap_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  become: true
+  when: service_config_enable_swap | bool
+
+- name: Format swap file (mkswap)
+  ansible.builtin.command:
+    cmd: "mkswap {{ service_config_swap_file }}"
+  become: true
+  when:
+    - service_config_enable_swap | bool
+    - not swap_file_stat.stat.exists
+
+- name: Check active swap devices
+  ansible.builtin.command:
+    cmd: "swapon --show=NAME --noheadings"
+  register: active_swap_devices
+  changed_when: false
+  become: true
+  when: service_config_enable_swap | bool
+
+- name: Enable swap file (swapon)
+  ansible.builtin.command:
+    cmd: "swapon {{ service_config_swap_file }}"
+  become: true
+  failed_when: false
+  when:
+    - service_config_enable_swap | bool
+    - service_config_swap_file not in (active_swap_devices.stdout_lines | default([]))
+
+- name: Ensure swap file entry is permanent in /etc/fstab
+  ansible.posix.mount:
+    name: none
+    src: "{{ service_config_swap_file }}"
+    fstype: swap
+    opts: sw
+    state: present
+  become: true
+  when: service_config_enable_swap | bool
+
+- name: Set kernel swappiness (prioritizes physical RAM before SSD swap)
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ service_config_swappiness }}"
+    state: present
+    reload: true
+  become: true
+  when: service_config_enable_swap | bool
+
+- name: Set kernel vfs_cache_pressure
+  ansible.posix.sysctl:
+    name: vm.vfs_cache_pressure
+    value: "{{ service_config_vfs_cache_pressure }}"
+    state: present
+    reload: true
+  become: true
+  when: service_config_enable_swap | bool

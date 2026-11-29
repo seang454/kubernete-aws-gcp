@@ -2,7 +2,7 @@
 # DefectDojo version (Docker image tag)
 defectdojo_version: "3.1.301"
 defectdojo_install_dir: /opt/defectdojo
-defectdojo_port: 8080
+defectdojo_port: 8088
 
 # Domain and HTTPS
 defectdojo_domain: "defectdojo.example.com"

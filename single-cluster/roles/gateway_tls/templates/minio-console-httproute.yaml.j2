@@ -1,0 +1,22 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: minio-console-httproute
+  namespace: {{ minio_namespace | default('minio') }}
+  labels:
+    app.kubernetes.io/name: minio-console
+    app.kubernetes.io/part-of: observability-data-lake
+spec:
+  parentRefs:
+    - name: {{ traefik_gateway_name | default('traefik-gateway') }}
+      namespace: {{ traefik_namespace | default('traefik') }}
+  hostnames:
+    - "{{ minio_domain | default('minio.seang.shop') }}"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ minio_service_name | default('minio') }}
+          port: {{ minio_console_port | default(9001) }}

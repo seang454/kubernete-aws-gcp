@@ -1,0 +1,64 @@
+---
+# tasks file for minio (S3-Compatible Object Storage Data Lake)
+
+- name: Ensure MinIO namespace exists
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: "{{ minio_namespace | default('minio') }}"
+    state: present
+
+- name: Deploy MinIO PersistentVolumeClaim
+  kubernetes.core.k8s:
+    definition: "{{ lookup('template', 'minio-pvc.yaml.j2') | from_yaml }}"
+    state: present
+
+- name: Deploy MinIO Deployment & Service
+  kubernetes.core.k8s:
+    definition: "{{ item }}"
+    state: present
+  loop:
+    - "{{ lookup('template', 'minio-deployment.yaml.j2') | from_yaml }}"
+    - "{{ lookup('template', 'minio-service.yaml.j2') | from_yaml }}"
+
+- name: Wait for MinIO Pod to be Ready
+  kubernetes.core.k8s_info:
+    kind: Pod
+    namespace: "{{ minio_namespace | default('minio') }}"
+    label_selectors:
+      - "app.kubernetes.io/name={{ minio_service_name | default('minio') }}"
+  register: minio_pod
+  until: >
+    minio_pod.resources | length > 0 and
+    (minio_pod.resources[0].status.containerStatuses[0].ready | default(false))
+  retries: 40
+  delay: 5
+
+- name: Run MinIO Bucket Initialization Job
+  kubernetes.core.k8s:
+    definition: "{{ lookup('template', 'minio-buckets-job.yaml.j2') | from_yaml }}"
+    state: present
+
+- name: Wait for MinIO Bucket Initialization Job to Complete
+  kubernetes.core.k8s_info:
+    kind: Job
+    namespace: "{{ minio_namespace | default('minio') }}"
+    name: "{{ minio_service_name | default('minio') }}-init-buckets"
+  register: minio_job
+  until: >
+    minio_job.resources | length > 0 and
+    ((minio_job.resources[0].status.succeeded | default(0)) > 0)
+  retries: 30
+  delay: 3
+
+- name: Deploy MinIO ServiceMonitor for Prometheus Scrapes
+  kubernetes.core.k8s:
+    definition: "{{ lookup('template', 'minio-servicemonitor.yaml.j2') | from_yaml }}"
+    state: present
+  when: enable_prometheus_stack | default(true)
+
+- name: Deploy Thanos Object Storage Secret in Monitoring Namespace
+  kubernetes.core.k8s:
+    definition: "{{ lookup('template', 'thanos-objstore-secret.yaml.j2') | from_yaml }}"
+    state: present
+  when: enable_prometheus_stack | default(true)

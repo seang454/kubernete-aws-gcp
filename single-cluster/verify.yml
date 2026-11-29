@@ -258,19 +258,84 @@
         - enable_jaeger_route | default(true)
         - enable_jaeger | default(true)
 
+    # --------------------------------------------------------------------------
+    # MinIO S3 Object Storage Verification
+    # --------------------------------------------------------------------------
+    - name: Fetch MinIO Pods
+      kubernetes.core.k8s_info:
+        kind: Pod
+        namespace: "{{ minio_namespace | default('minio') }}"
+        label_selectors:
+          - "app.kubernetes.io/name={{ minio_service_name | default('minio') }}"
+      register: minio_pods
+      when: enable_minio | default(true)
+
+    - name: Verify MinIO Pod is Running
+      ansible.builtin.assert:
+        that:
+          - minio_pods.resources | length > 0
+          - minio_pods.resources[0].status.phase == 'Running'
+        fail_msg: "MinIO pod is not running in namespace {{ minio_namespace | default('minio') }}"
+      when: enable_minio | default(true)
+
+    - name: Verify MinIO Console Gateway API HTTPRoute
+      kubernetes.core.k8s_info:
+        api_version: gateway.networking.k8s.io/v1
+        kind: HTTPRoute
+        namespace: "{{ minio_namespace | default('minio') }}"
+        name: minio-console-httproute
+      register: minio_console_httproute
+      when:
+        - enable_gateway_tls | default(true)
+        - enable_minio_route | default(true)
+        - enable_minio | default(true)
+
+    - name: Assert MinIO Console HTTPRoute Exists
+      ansible.builtin.assert:
+        that:
+          - minio_console_httproute.resources | length > 0
+        fail_msg: "MinIO Console HTTPRoute was not found in namespace {{ minio_namespace | default('minio') }}"
+      when:
+        - enable_gateway_tls | default(true)
+        - enable_minio_route | default(true)
+        - enable_minio | default(true)
+
+    - name: Verify MinIO S3 API Gateway API HTTPRoute
+      kubernetes.core.k8s_info:
+        api_version: gateway.networking.k8s.io/v1
+        kind: HTTPRoute
+        namespace: "{{ minio_namespace | default('minio') }}"
+        name: minio-s3-httproute
+      register: minio_s3_httproute
+      when:
+        - enable_gateway_tls | default(true)
+        - enable_minio_s3_route | default(true)
+        - enable_minio | default(true)
+
+    - name: Assert MinIO S3 API HTTPRoute Exists
+      ansible.builtin.assert:
+        that:
+          - minio_s3_httproute.resources | length > 0
+        fail_msg: "MinIO S3 API HTTPRoute was not found in namespace {{ minio_namespace | default('minio') }}"
+      when:
+        - enable_gateway_tls | default(true)
+        - enable_minio_s3_route | default(true)
+        - enable_minio | default(true)
+
     - name: Display Final Verification Summary
       ansible.builtin.debug:
         msg:
           - "======================================================================="
           - "🎉 VERIFICATION COMPLETE: ALL OBSERVABILITY & STREAMING COMPONENTS ARE READY!"
+          - "• S3 Object Storage: MinIO Data Lake ({{ 'Enabled' if (enable_minio | default(true)) else 'Disabled' }})"
           - "• Metrics Pipeline: Prometheus, Alertmanager, Node Exporter, kube-state-metrics, cAdvisor"
           - "• Logs Pipeline: Loki, OpenSearch"
           - "• Universal Shipper: Grafana Alloy"
-          - "• Traces Pipeline: Jaeger (OTLP via Alloy)"
+          - "• Traces Pipeline: Jaeger & Tempo (OTLP via Alloy)"
           - "• Streaming Buffer: Confluent Kafka 3-Node KRaft ({{ 'Enabled' if (enable_kafka | default(false)) else 'Disabled' }})"
           - "• Schema Registry: Confluent Schema Registry ({{ 'Enabled' if (enable_schema_registry | default(false)) else 'Disabled' }})"
           - "• Database CDC: Debezium Kafka Connect ({{ 'Enabled' if (enable_debezium | default(false)) else 'Disabled' }})"
           - "• Kafka UI: Provectus Kafka UI Dashboard ({{ 'Enabled' if (enable_kafka_ui | default(false)) else 'Disabled' }})"
-          - "• Visualization UIs: Grafana & OpenSearch Dashboards"
-          - "• HTTPS Gateway: Traefik Gateway API HTTPRoutes (Grafana, Prometheus, OpenSearch, Jaeger)"
+          - "• Visualization UIs: Grafana, OpenSearch Dashboards & MinIO Console"
+          - "• HTTPS Gateway: Traefik Gateway API HTTPRoutes (Grafana, Prometheus, OpenSearch, Jaeger, MinIO)"
           - "======================================================================="

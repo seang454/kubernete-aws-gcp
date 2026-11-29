@@ -53,7 +53,7 @@ aws_allocate_elastic_ips = true
 # ---------------------------------------------------------------------------
 # GCP Region & Zone Priority Architecture
 # ---------------------------------------------------------------------------
-project_id = "project-469c6b81-55a1-4508-830"
+project_id = "project-479bfc8d-6092-4111-854"
 region     = "asia-southeast1"
 zone       = "asia-southeast1-a"
 
@@ -127,7 +127,7 @@ ssh_public_key_path = "~/.ssh/id_rsa.pub"
 
 # Terraform writes the VM external IPs into this Ansible inventory after apply.
 ansible_inventory_path       = "../../../../../jenkins-cac/inventories/dev/hosts.ini"
-ansible_inventory_groups     = ["defectdojo", "harbor", "jenkins", "nexus", "sonarqube", "trivy", "vault"]
+ansible_inventory_groups     = ["defectdojo", "harbor", "jenkins", "nexus", "sonarqube", "trivy", "vault", "argocd"]
 ansible_ssh_private_key_path = "~/.ssh/id_rsa"
 
 # Explicit service-to-VM map. This keeps inventory correct even while
@@ -140,6 +140,7 @@ ansible_service_targets = {
   sonarqube  = { vm_index = 2 }
   trivy      = { vm_index = 3 }
   vault      = { vm_index = 3 }
+  argocd     = { vm_index = 3 }
 }
 
 enable_ansible_group_vars_domains = true
@@ -215,6 +216,14 @@ cloudflare_dns_records = {
 
   trivy = {
     hostname = "trivy-pro.seang.shop"
+    type     = "A"
+    vm_index = 3
+    proxied  = false
+    enabled  = true
+  }
+
+  argocd = {
+    hostname = "argocd-pro.seang.shop"
     type     = "A"
     vm_index = 3
     proxied  = false

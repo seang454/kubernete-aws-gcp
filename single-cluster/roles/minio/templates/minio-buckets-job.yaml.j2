@@ -1,0 +1,41 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ minio_service_name | default('minio') }}-init-buckets
+  namespace: "{{ minio_namespace | default('minio') }}"
+  labels:
+    app.kubernetes.io/name: {{ minio_service_name | default('minio') }}-init-buckets
+    app.kubernetes.io/part-of: observability-data-lake
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ minio_service_name | default('minio') }}-init-buckets
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: mc
+          image: {{ minio_mc_image | default('minio/mc:latest') }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Waiting for MinIO API to be ready..."
+              until mc alias set local http://{{ minio_service_name | default('minio') }}:{{ minio_api_port | default(9000) }} {{ minio_root_user | default('minioadmin') }} {{ minio_root_password | default('MinioAdminPass2026!') }}; do
+                echo "MinIO not available yet. Retrying in 3 seconds..."
+                sleep 3
+              done
+
+              echo "MinIO connected! Initializing required buckets..."
+              mc mb --ignore-existing local/{{ minio_thanos_bucket | default('thanos-metrics') }}
+              mc mb --ignore-existing local/{{ minio_loki_bucket | default('loki-data') }}
+              mc mb --ignore-existing local/{{ minio_tempo_bucket | default('tempo-data') }}
+              mc mb --ignore-existing local/{{ minio_opensearch_bucket | default('opensearch-snapshots') }}
+
+              echo "Listing all created buckets:"
+              mc ls local
+
+              echo "Bucket initialization completed successfully!"

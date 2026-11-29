@@ -1,0 +1,98 @@
+# ==============================================================================
+# Single 8 GB Machine Dev Test Configuration (Strategy 1 & Strategy 2)
+#
+# Provisions ONE 8 GB Machine with 160 GB Fast SSD (or Disk).
+# Maps all active lean stack services (Jenkins, Harbor, Vault, Argo CD) to VM 1.
+# ==============================================================================
+
+# ---------------------------------------------------------------------------
+# Cloud Provider Activation Toggles (Choose ONE provider with 1 VM)
+# ---------------------------------------------------------------------------
+# Option A: DigitalOcean (s-4vcpu-8gb comes natively with 8 GB RAM and 160 GB SSD!)
+enable_digitalocean         = false
+digitalocean_instance_count = 1
+digitalocean_region         = "sgp1"
+digitalocean_sizes          = ["s-4vcpu-8gb"]
+digitalocean_image          = "ubuntu-24-04-x64"
+digitalocean_ssh_user       = "root"
+
+# Option B: GCP (e2-standard-2: 2 vCPU, 8 GB RAM, 160 GB Boot Disk)
+enable_gcp          = true
+gcp_instance_count  = 1
+project_id          = "project-469c6b81-55a1-4508-830"
+region              = "asia-southeast1"
+zone                = "asia-southeast1-a"
+machine_types       = ["e2-standard-2"]
+boot_disk_size_gb   = 160
+boot_disk_type      = "pd-balanced"
+ssh_user            = "ubuntu"
+
+# Option C: AWS (t3.large: 2 vCPU, 8 GB RAM, 160 GB gp3 Disk)
+enable_aws          = false
+aws_instance_count  = 1
+aws_region          = "ap-south-1"
+aws_machine_types   = ["t3.large"]
+aws_boot_disk_size_gb = 160
+
+# ---------------------------------------------------------------------------
+# Common Configuration
+# ---------------------------------------------------------------------------
+desired_status      = "RUNNING"
+ssh_public_key_path = "~/.ssh/id_rsa.pub"
+
+# Inventory and SSH settings
+ansible_inventory_path       = "../../../../../jenkins-cac/inventories/dev/hosts.ini"
+ansible_inventory_groups     = ["jenkins", "harbor", "vault", "argocd"]
+ansible_ssh_private_key_path = "~/.ssh/id_rsa"
+
+# Map all lean stack services to VM index 1 (the single 8 GB machine)
+ansible_service_targets = {
+  jenkins = { vm_index = 1 }
+  harbor  = { vm_index = 1 }
+  vault   = { vm_index = 1 }
+  argocd  = { vm_index = 1 }
+}
+
+enable_ansible_group_vars_domains = true
+ansible_group_vars_path           = "../../../../../jenkins-cac/group_vars"
+
+# ---------------------------------------------------------------------------
+# Cloudflare DNS Records (All pointing to vm_index = 1)
+# ---------------------------------------------------------------------------
+enable_cloudflare_dns = true
+cloudflare_zone_id    = "25794f1056c9f59652052d977bd73acb"
+cloudflare_api_token  = ""
+
+cloudflare_dns_records = {
+  jenkins = {
+    hostname = "jenkins-pro.seang.shop"
+    type     = "A"
+    vm_index = 1
+    proxied  = false
+    enabled  = true
+  }
+
+  harbor = {
+    hostname = "harbor-pro.seang.shop"
+    type     = "A"
+    vm_index = 1
+    proxied  = false
+    enabled  = true
+  }
+
+  vault = {
+    hostname = "vault-pro.seang.shop"
+    type     = "A"
+    vm_index = 1
+    proxied  = false
+    enabled  = true
+  }
+
+  argocd = {
+    hostname = "argocd-pro.seang.shop"
+    type     = "A"
+    vm_index = 1
+    proxied  = false
+    enabled  = true
+  }
+}

@@ -1,0 +1,403 @@
+---
+# ============================================================
+# Role: argocd
+# Purpose: Install lightweight K3s, Argo CD Central Hub,
+#          Argo CD CLI, and optional Nginx/Certbot reverse proxy.
+# ============================================================
+
+- name: Validate supported OS family
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] in ['Debian']
+    fail_msg: "This role supports Debian and Ubuntu distributions."
+
+- name: Validate Argo CD HTTPS settings
+  ansible.builtin.assert:
+    that:
+      - argocd_domain is defined
+      - argocd_domain != "argocd.example.com"
+      - certbot_email is defined
+      - certbot_email != "admin@example.com"
+    fail_msg: "Please set real argocd_domain and certbot_email values before enabling HTTPS."
+  when: argocd_enable_https | bool
+
+# ---- Step 1: Install System Prerequisites ----
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: true
+  become: true
+
+- name: Install prerequisite packages
+  ansible.builtin.apt:
+    name:
+      - curl
+      - ca-certificates
+      - gnupg
+      - tar
+      - git
+      - openssl
+    state: present
+  become: true
+
+# ---- Step 2: Install and Configure K3s (Single-Node Hub Engine) ----
+- name: Check if K3s is already installed
+  ansible.builtin.stat:
+    path: /usr/local/bin/k3s
+  register: k3s_bin_check
+  when: argocd_install_k3s | bool
+
+- name: Download K3s installation script
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: /tmp/k3s_install.sh
+    mode: "0755"
+  when:
+    - argocd_install_k3s | bool
+    - not k3s_bin_check.stat.exists
+
+- name: Install K3s service
+  ansible.builtin.command:
+    cmd: /tmp/k3s_install.sh
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    INSTALL_K3S_EXEC: "{{ k3s_extra_args }}"
+  become: true
+  when:
+    - argocd_install_k3s | bool
+    - not k3s_bin_check.stat.exists
+
+- name: Ensure K3s systemd service is started and enabled
+  ansible.builtin.systemd:
+    name: k3s
+    state: started
+    enabled: true
+  become: true
+  when: argocd_install_k3s | bool
+
+- name: Wait for K3s kubeconfig to be generated
+  ansible.builtin.wait_for:
+    path: "{{ k3s_kubeconfig_path }}"
+    state: present
+    timeout: 60
+  when: argocd_install_k3s | bool
+
+- name: Wait for K3s node to become Ready
+  ansible.builtin.command:
+    cmd: k3s kubectl wait --for=condition=Ready node --all --timeout=120s
+  changed_when: false
+  become: true
+  when: argocd_install_k3s | bool
+
+# ---- Step 3: Setup User Kubeconfigs & Jenkins Integration ----
+- name: Ensure kubectl symlink exists
+  ansible.builtin.file:
+    src: /usr/local/bin/k3s
+    dest: /usr/local/bin/kubectl
+    state: link
+  become: true
+  when: argocd_install_k3s | bool
+
+- name: Create .kube directory for root
+  ansible.builtin.file:
+    path: /root/.kube
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  become: true
+
+- name: Copy kubeconfig to root .kube/config
+  ansible.builtin.copy:
+    src: "{{ k3s_kubeconfig_path }}"
+    dest: /root/.kube/config
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0600"
+  become: true
+
+- name: Set target non-root user fact
+  ansible.builtin.set_fact:
+    argocd_user: "{{ ansible_user | default(ansible_env.SUDO_USER | default(ansible_user_id)) }}"
+
+- name: Create .kube directory for non-root user
+  ansible.builtin.file:
+    path: "~{{ argocd_user }}/.kube"
+    state: directory
+    owner: "{{ argocd_user }}"
+    mode: "0750"
+  become: true
+  when: argocd_user != 'root'
+
+- name: Copy kubeconfig to non-root user
+  ansible.builtin.copy:
+    src: "{{ k3s_kubeconfig_path }}"
+    dest: "~{{ argocd_user }}/.kube/config"
+    remote_src: true
+    owner: "{{ argocd_user }}"
+    mode: "0600"
+  become: true
+  when: argocd_user != 'root'
+
+- name: Check if Jenkins user home exists
+  ansible.builtin.stat:
+    path: /var/lib/jenkins
+  register: jenkins_home_check
+  when: argocd_configure_jenkins_access | bool
+
+- name: Create .kube directory for Jenkins user
+  ansible.builtin.file:
+    path: /var/lib/jenkins/.kube
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "0750"
+  become: true
+  when:
+    - argocd_configure_jenkins_access | bool
+    - jenkins_home_check.stat.exists | default(false)
+
+- name: Provide Jenkins user with kubeconfig access
+  ansible.builtin.copy:
+    src: "{{ k3s_kubeconfig_path }}"
+    dest: /var/lib/jenkins/.kube/config
+    remote_src: true
+    owner: jenkins
+    group: jenkins
+    mode: "0600"
+  become: true
+  when:
+    - argocd_configure_jenkins_access | bool
+    - jenkins_home_check.stat.exists | default(false)
+
+# ---- Step 4: Install Argo CD Kubernetes Resources ----
+- name: Create Argo CD namespace
+  ansible.builtin.command:
+    cmd: "kubectl create namespace {{ argocd_namespace }}"
+  register: create_ns_result
+  failed_when:
+    - create_ns_result.rc != 0
+    - "'already exists' not in create_ns_result.stderr"
+  changed_when: "'created' in create_ns_result.stdout"
+  become: true
+
+- name: Download Argo CD manifest
+  ansible.builtin.get_url:
+    url: "{{ argocd_manifest_url }}"
+    dest: "/tmp/argocd-install-{{ argocd_version }}.yaml"
+    mode: "0644"
+  become: true
+
+- name: Apply Argo CD manifest
+  ansible.builtin.command:
+    cmd: "kubectl apply -n {{ argocd_namespace }} -f /tmp/argocd-install-{{ argocd_version }}.yaml"
+  become: true
+  register: argocd_apply
+  changed_when: "'configured' in argocd_apply.stdout or 'created' in argocd_apply.stdout"
+
+- name: Configure argocd-server in insecure mode
+  ansible.builtin.shell: |
+    set -o pipefail
+    if ! kubectl get deployment argocd-server -n {{ argocd_namespace }} -o yaml | grep -q -- '--insecure'; then
+      if kubectl get deployment argocd-server -n {{ argocd_namespace }} -o yaml | grep -q 'args:'; then
+        kubectl patch deployment argocd-server -n {{ argocd_namespace }} --type='json' -p='[{"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--insecure"}]'
+      else
+        kubectl patch deployment argocd-server -n {{ argocd_namespace }} --type='json' -p='[{"op": "add", "path": "/spec/template/spec/containers/0/command/-", "value": "--insecure"}]'
+      fi
+    fi
+  args:
+    executable: /bin/bash
+  become: true
+  changed_when: false
+  when: argocd_insecure | bool
+
+- name: Patch Argo CD server service type
+  ansible.builtin.command:
+    cmd: >-
+      kubectl patch svc argocd-server -n {{ argocd_namespace }}
+      -p '{"spec": {"type": "{{ argocd_service_type }}"}}'
+  become: true
+  changed_when: false
+
+- name: Patch Argo CD server service nodePorts
+  ansible.builtin.command:
+    cmd: >-
+      kubectl patch svc argocd-server -n {{ argocd_namespace }} --type='json' -p='[
+        {"op": "replace", "path": "/spec/ports/0/nodePort", "value": {{ argocd_nodeport_http }}},
+        {"op": "replace", "path": "/spec/ports/1/nodePort", "value": {{ argocd_nodeport_https }}}
+      ]'
+  become: true
+  failed_when: false
+  changed_when: false
+  when: argocd_service_type == 'NodePort'
+
+- name: Wait for Argo CD server deployment to become available
+  ansible.builtin.command:
+    cmd: "kubectl wait --for=condition=available --timeout=300s deployment/argocd-server -n {{ argocd_namespace }}"
+  changed_when: false
+  become: true
+
+# ---- Step 5: Install Argo CD CLI ----
+- name: Determine architecture mapping
+  ansible.builtin.set_fact:
+    argocd_cli_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts['architecture']] | default('amd64') }}"
+  when: argocd_cli_install | bool
+
+- name: Download Argo CD CLI binary
+  ansible.builtin.get_url:
+    url: "https://github.com/argoproj/argo-cd/releases/download/{{ argocd_cli_version }}/argocd-linux-{{ argocd_cli_arch }}"
+    dest: "{{ argocd_cli_install_dir }}/argocd"
+    mode: "0755"
+  become: true
+  when: argocd_cli_install | bool
+
+# ---- Step 6: Nginx & SSL Reverse Proxy (Optional) ----
+- name: Install Nginx and Certbot packages
+  ansible.builtin.apt:
+    name:
+      - nginx
+      - certbot
+      - python3-certbot-nginx
+    state: present
+  become: true
+  when: argocd_enable_https | bool
+
+- name: Ensure ACME challenge webroot directory exists
+  ansible.builtin.file:
+    path: /var/www/html
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  when: argocd_enable_https | bool
+
+- name: Deploy Nginx HTTP configuration for Argo CD
+  ansible.builtin.template:
+    src: argocd_nginx_http.conf.j2
+    dest: "/etc/nginx/sites-available/{{ argocd_domain }}"
+    mode: "0644"
+  become: true
+  notify: Reload Nginx
+  when: argocd_enable_https | bool
+
+- name: Enable Argo CD Nginx site
+  ansible.builtin.file:
+    src: "/etc/nginx/sites-available/{{ argocd_domain }}"
+    dest: "/etc/nginx/sites-enabled/{{ argocd_domain }}"
+    state: link
+  become: true
+  notify: Reload Nginx
+  when: argocd_enable_https | bool
+
+- name: Test Nginx configuration
+  ansible.builtin.command: nginx -t
+  changed_when: false
+  become: true
+  when: argocd_enable_https | bool
+
+- name: Ensure Nginx is running
+  ansible.builtin.systemd:
+    name: nginx
+    state: started
+    enabled: true
+  become: true
+  when: argocd_enable_https | bool
+
+- name: Flush handlers before requesting SSL certificate
+  ansible.builtin.meta: flush_handlers
+  when: argocd_enable_https | bool
+
+- name: Check if SSL certificate exists
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ argocd_domain }}/fullchain.pem"
+  register: argocd_cert_stat
+  when: argocd_enable_https | bool
+
+- name: Obtain Let's Encrypt certificate for Argo CD
+  ansible.builtin.command:
+    cmd: >-
+      certbot --nginx
+      -d {{ argocd_domain }}
+      --non-interactive
+      --agree-tos
+      --email {{ certbot_email }}
+      {{ '--redirect' if certbot_redirect_http_to_https else '' }}
+      {{ '--staging' if certbot_staging else '' }}
+  become: true
+  register: argocd_certbot_result
+  changed_when: "'Certificate not yet due for renewal' not in argocd_certbot_result.stdout"
+  failed_when:
+    - argocd_certbot_result.rc != 0
+    - "'Certificate not yet due for renewal' not in (argocd_certbot_result.stdout | default(''))"
+  notify: Reload Nginx
+  when:
+    - argocd_enable_https | bool
+    - not (argocd_cert_stat.stat.exists | default(false))
+
+- name: Deploy final Nginx HTTPS configuration for Argo CD
+  ansible.builtin.template:
+    src: argocd_nginx_https.conf.j2
+    dest: "/etc/nginx/sites-available/{{ argocd_domain }}"
+    mode: "0644"
+  become: true
+  notify: Reload Nginx
+  when: argocd_enable_https | bool
+
+- name: Ensure Certbot auto-renewal timer is enabled
+  ansible.builtin.systemd:
+    name: certbot.timer
+    enabled: true
+    state: started
+  become: true
+  when: argocd_enable_https | bool
+
+- name: Verify Argo CD certificate renewal works
+  ansible.builtin.command: certbot renew --dry-run
+  become: true
+  register: argocd_certbot_dry_run
+  changed_when: false
+  failed_when: argocd_certbot_dry_run.rc != 0
+  when:
+    - argocd_enable_https | bool
+    - argocd_certbot_verify_renewal | bool
+
+# ---- Step 7: Retrieve Initial Credentials & Summary ----
+- name: Check for Argo CD initial admin secret
+  ansible.builtin.command:
+    cmd: "kubectl -n {{ argocd_namespace }} get secret argocd-initial-admin-secret -o jsonpath='{.data.password}'"
+  register: raw_admin_secret
+  failed_when: false
+  changed_when: false
+  become: true
+
+- name: Decode initial admin password
+  ansible.builtin.set_fact:
+    argocd_admin_password: "{{ raw_admin_secret.stdout | b64decode if raw_admin_secret.rc == 0 and raw_admin_secret.stdout != '' else '(already changed or secret removed)' }}"
+
+- name: Get Argo CD CLI client version
+  ansible.builtin.command:
+    cmd: "argocd version --client --short"
+  register: argocd_cli_version_output
+  changed_when: false
+  when:
+    - argocd_cli_install | bool
+    - argocd_verify_install | bool
+
+- name: Display Argo CD Hub Summary
+  ansible.builtin.debug:
+    msg:
+      - "=========================================================="
+      - "  Argo CD Central Management Hub Installed Successfully!   "
+      - "=========================================================="
+      - "Access URL (NodePort) : http://{{ ansible_default_ipv4.address | default(ansible_host) }}:{{ argocd_nodeport_http }}"
+      - "Access URL (HTTPS)    : {{ 'https://' + argocd_domain if argocd_enable_https else 'N/A (enable argocd_enable_https for domain SSL)' }}"
+      - "Default Username      : admin"
+      - "Initial Admin Password: {{ argocd_admin_password }}"
+      - "CLI Version           : {{ argocd_cli_version_output.stdout | default('installed') }}"
+      - "----------------------------------------------------------"
+      - "To connect external clusters:"
+      - "  argocd login localhost:{{ argocd_nodeport_http }} --username admin --password <password> --insecure"
+      - "  argocd cluster add <target-cluster-context-name>"
+      - "=========================================================="
+  when: argocd_verify_install | bool

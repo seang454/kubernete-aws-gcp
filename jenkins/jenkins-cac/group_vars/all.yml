@@ -7,3 +7,14 @@
 # Change this if you want Let's Encrypt notices sent to another mailbox.
 certbot_email: "pengseangsim@210.gmail.com"
 certbot_staging: false
+
+# ==============================================================================
+# Strategy 1: The 16 GB Swap Trick for Single-Machine Dev Testing
+# ==============================================================================
+# Automatically creates and enables a 16 GB swapfile on the SSD so an 8 GB machine
+# has ~24 GB total usable memory (8 GB Physical RAM + 16 GB Swap).
+service_config_enable_swap: true
+service_config_swap_file: /swapfile
+service_config_swap_size_gb: 16
+service_config_swappiness: 10
+service_config_vfs_cache_pressure: 50

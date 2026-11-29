@@ -36,7 +36,7 @@ server {
 
     # Proxy all requests (including /static/ and /media/) to DefectDojo Docker Compose container.
     location / {
-        proxy_pass            http://127.0.0.1:8080;
+        proxy_pass            http://127.0.0.1:{{ defectdojo_port }};
         proxy_http_version    1.1;
         proxy_set_header      Host               $host;
         proxy_set_header      X-Real-IP          $remote_addr;

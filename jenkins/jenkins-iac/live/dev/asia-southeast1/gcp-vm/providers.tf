@@ -54,6 +54,9 @@ provider "aws" {
   secret_key = trimspace(var.aws_secret_key) != "" ? var.aws_secret_key : null
   token      = trimspace(var.aws_session_token) != "" ? var.aws_session_token : null
 
+  skip_credentials_validation = !var.enable_aws
+  skip_requesting_account_id  = !var.enable_aws
+
   default_tags {
     tags = {
       environment = "dev"

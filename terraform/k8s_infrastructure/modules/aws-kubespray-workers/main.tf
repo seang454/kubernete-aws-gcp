@@ -173,6 +173,7 @@ resource "aws_key_pair" "this" {
 
 # 6. Security Group & Firewall Rules (Concept 8)
 resource "aws_security_group" "worker" {
+  count       = var.enabled && (var.worker_count + var.control_plane_count) > 0 ? 1 : 0
   name_prefix = "${var.instance_name_prefix}-worker-sg-"
   description = "Security group for Kubernetes worker nodes managed by Kubespray"
   vpc_id      = local.resolved_vpc_id
@@ -190,96 +191,97 @@ resource "aws_security_group" "worker" {
 
 # Ingress SSH (22)
 resource "aws_security_group_rule" "ssh" {
-  count             = length(var.ssh_source_ranges) > 0 ? 1 : 0
+  count             = var.enabled && (var.worker_count + var.control_plane_count) > 0 && length(var.ssh_source_ranges) > 0 ? 1 : 0
   type              = "ingress"
   from_port         = 22
   to_port           = 22
   protocol          = "tcp"
   cidr_blocks       = var.ssh_source_ranges
-  security_group_id = aws_security_group.worker.id
+  security_group_id = aws_security_group.worker[0].id
   description       = "SSH access"
 }
 
 # Ingress Kubelet API (10250) - user configurable (disabled by default when empty)
 resource "aws_security_group_rule" "kubelet" {
-  count             = length(var.kubelet_source_ranges) > 0 ? 1 : 0
+  count             = var.enabled && (var.worker_count + var.control_plane_count) > 0 && length(var.kubelet_source_ranges) > 0 ? 1 : 0
   type              = "ingress"
   from_port         = 10250
   to_port           = 10250
   protocol          = "tcp"
   cidr_blocks       = var.kubelet_source_ranges
-  security_group_id = aws_security_group.worker.id
+  security_group_id = aws_security_group.worker[0].id
   description       = "Kubelet API access"
 }
 
 # Intra-cluster worker communication (self)
 resource "aws_security_group_rule" "intra_cluster" {
+  count             = var.enabled && (var.worker_count + var.control_plane_count) > 0 ? 1 : 0
   type              = "ingress"
   from_port         = 0
   to_port           = 0
   protocol          = "-1"
   self              = true
-  security_group_id = aws_security_group.worker.id
+  security_group_id = aws_security_group.worker[0].id
   description       = "Intra-cluster worker communication"
 }
 
 # Cross-cloud cluster traffic from GCP control plane
 resource "aws_security_group_rule" "cross_cluster" {
-  count             = var.enable_cross_cluster_rule ? 1 : 0
+  count             = var.enabled && (var.worker_count + var.control_plane_count) > 0 && var.enable_cross_cluster_rule ? 1 : 0
   type              = "ingress"
   from_port         = 0
   to_port           = 0
   protocol          = "-1"
   cidr_blocks       = var.cluster_source_ranges
-  security_group_id = aws_security_group.worker.id
+  security_group_id = aws_security_group.worker[0].id
   description       = "Cross-cloud cluster traffic from GCP control plane"
 }
 
 # Kubernetes NodePort service range (30000-32767)
 resource "aws_security_group_rule" "nodeport" {
-  count             = length(var.nodeport_source_ranges) > 0 ? 1 : 0
+  count             = var.enabled && (var.worker_count + var.control_plane_count) > 0 && length(var.nodeport_source_ranges) > 0 ? 1 : 0
   type              = "ingress"
   from_port         = 30000
   to_port           = 32767
   protocol          = "tcp"
   cidr_blocks       = var.nodeport_source_ranges
-  security_group_id = aws_security_group.worker.id
+  security_group_id = aws_security_group.worker[0].id
   description       = "Kubernetes NodePort service ranges"
 }
 
 # Ingress WireGuard VPN (51820/udp)
 resource "aws_security_group_rule" "wireguard" {
-  count             = length(var.wireguard_source_ranges) > 0 ? 1 : 0
+  count             = var.enabled && (var.worker_count + var.control_plane_count) > 0 && length(var.wireguard_source_ranges) > 0 ? 1 : 0
   type              = "ingress"
   from_port         = 51820
   to_port           = 51820
   protocol          = "udp"
   cidr_blocks       = var.wireguard_source_ranges
-  security_group_id = aws_security_group.worker.id
+  security_group_id = aws_security_group.worker[0].id
   description       = "WireGuard VPN peer-to-peer mesh"
 }
 
 # Ingress Kubernetes API server (6443) when control plane nodes are placed on AWS
 resource "aws_security_group_rule" "kube_api" {
-  count             = var.control_plane_count > 0 && length(var.kubernetes_api_source_ranges) > 0 ? 1 : 0
+  count             = var.enabled && var.control_plane_count > 0 && length(var.kubernetes_api_source_ranges) > 0 ? 1 : 0
   type              = "ingress"
   from_port         = 6443
   to_port           = 6443
   protocol          = "tcp"
   cidr_blocks       = var.kubernetes_api_source_ranges
-  security_group_id = aws_security_group.worker.id
+  security_group_id = aws_security_group.worker[0].id
   description       = "Kubernetes API Server access"
 }
 
 # Ingress etcd (2379-2380) for multi-master cluster replication
 resource "aws_security_group_rule" "etcd" {
-  count             = var.control_plane_count > 0 ? 1 : 0
+  count             = var.enabled && var.control_plane_count > 0 ? 1 : 0
   type              = "ingress"
   from_port         = 2379
   to_port           = 2380
   protocol          = "tcp"
   cidr_blocks       = var.cluster_source_ranges
-  security_group_id = aws_security_group.worker.id
+  security_group_id = aws_security_group.worker[0].id
   description       = "etcd client and peer replication"
 }
 
@@ -305,10 +307,10 @@ locals {
 }
 
 resource "aws_security_group_rule" "custom" {
-  for_each = {
+  for_each = var.enabled && (var.worker_count + var.control_plane_count) > 0 ? {
     for r in local.active_custom_rules :
     r.key => r
-  }
+  } : {}
 
   type              = "ingress"
   from_port         = each.value.from_port
@@ -316,17 +318,18 @@ resource "aws_security_group_rule" "custom" {
   protocol          = each.value.protocol
   cidr_blocks       = each.value.source_ranges
   description       = "Custom rule: ${each.value.name}"
-  security_group_id = aws_security_group.worker.id
+  security_group_id = aws_security_group.worker[0].id
 }
 
 # Outbound egress (all)
 resource "aws_security_group_rule" "egress_all" {
+  count             = var.enabled && (var.worker_count + var.control_plane_count) > 0 ? 1 : 0
   type              = "egress"
   from_port         = 0
   to_port           = 0
   protocol          = "-1"
   cidr_blocks       = ["0.0.0.0/0"]
-  security_group_id = aws_security_group.worker.id
+  security_group_id = aws_security_group.worker[0].id
   description       = "Allow all outbound traffic"
 }
 
@@ -451,7 +454,7 @@ resource "aws_instance" "this" {
   instance_type               = each.value.machine_type
   subnet_id                   = each.value.subnet_id
   key_name                    = try(aws_key_pair.this[0].key_name, null)
-  vpc_security_group_ids      = [aws_security_group.worker.id]
+  vpc_security_group_ids      = [aws_security_group.worker[0].id]
   associate_public_ip_address = true
   source_dest_check           = var.source_dest_check
 

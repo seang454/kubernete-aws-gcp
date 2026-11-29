@@ -1,0 +1,6 @@
+---
+- name: Configure Argo CD Central Hub
+  hosts: "{{ argocd_target_hosts | default('argocd') }}"
+  become: true
+  roles:
+    - argocd

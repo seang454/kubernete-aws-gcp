@@ -21,6 +21,15 @@ prometheus:
     scrapeInterval: "{{ prometheus_scrape_interval | default('15s') }}"
     evaluationInterval: "{{ prometheus_evaluation_interval | default('15s') }}"
     enableAdminAPI: true
+    externalLabels:
+      cluster: "{{ k8s_cluster_name | default('cluster-01') }}"
+{% if enable_thanos_sidecar | default(false) %}
+    thanos:
+      version: "{{ thanos_version | default('v0.37.2') }}"
+      objectStorageConfig:
+        key: thanos.yaml
+        name: thanos-objstore-secret
+{% endif %}
 {% if prometheus_storage.storage_class.enabled | default(true) %}
     storageSpec:
       volumeClaimTemplate:

@@ -8,6 +8,9 @@
   hosts: k8s_control_plane[0]
   become: false
   roles:
+    # 0. S3-Compatible Object Storage Data Lake (MinIO)
+    - { role: minio, when: enable_minio | default(true), tags: ["minio", "s3", "storage"] }
+
     # 1. Backends & Storage Engines
     - { role: prometheus_stack, when: enable_prometheus_stack | default(true), tags: ["prometheus", "prometheus_stack"] }
     - { role: loki_stack, when: enable_loki_stack | default(true), tags: ["loki", "loki_stack"] }

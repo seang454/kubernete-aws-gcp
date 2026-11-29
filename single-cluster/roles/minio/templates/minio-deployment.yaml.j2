@@ -1,0 +1,83 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ minio_service_name | default('minio') }}
+  namespace: "{{ minio_namespace | default('minio') }}"
+  labels:
+    app.kubernetes.io/name: {{ minio_service_name | default('minio') }}
+    app.kubernetes.io/part-of: observability-data-lake
+spec:
+  replicas: {{ minio_replicas | default(1) }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ minio_service_name | default('minio') }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ minio_service_name | default('minio') }}
+        app.kubernetes.io/part-of: observability-data-lake
+    spec:
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      tolerations:
+        - key: "node-role.kubernetes.io/control-plane"
+          operator: "Exists"
+          effect: "NoSchedule"
+      containers:
+        - name: minio
+          image: {{ minio_image | default('minio/minio:RELEASE.2024-11-07T00-52-20Z') }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - minio
+            - server
+            - /data
+            - --console-address
+            - ":{{ minio_console_port | default(9001) }}"
+          env:
+            - name: MINIO_ROOT_USER
+              value: "{{ minio_root_user | default('minioadmin') }}"
+            - name: MINIO_ROOT_PASSWORD
+              value: "{{ minio_root_password | default('MinioAdminPass2026!') }}"
+            - name: MINIO_PROMETHEUS_AUTH_TYPE
+              value: "public"
+            - name: MINIO_BROWSER_REDIRECT_URL
+              value: "https://{{ minio_domain | default('minio.seang.shop') }}"
+            - name: MINIO_SERVER_URL
+              value: "https://{{ minio_s3_domain | default('s3.seang.shop') }}"
+          ports:
+            - name: minio-api
+              containerPort: {{ minio_api_port | default(9000) }}
+              protocol: TCP
+            - name: minio-console
+              containerPort: {{ minio_console_port | default(9001) }}
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /minio/health/ready
+              port: minio-api
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 10
+          livenessProbe:
+            httpGet:
+              path: /minio/health/live
+              port: minio-api
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: {{ (minio_resources.requests.cpu if (minio_resources is defined and minio_resources.requests is defined) else '100m') }}
+              memory: {{ (minio_resources.requests.memory if (minio_resources is defined and minio_resources.requests is defined) else '256Mi') }}
+            limits:
+              cpu: {{ (minio_resources.limits.cpu if (minio_resources is defined and minio_resources.limits is defined) else '500m') }}
+              memory: {{ (minio_resources.limits.memory if (minio_resources is defined and minio_resources.limits is defined) else '1024Mi') }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ minio_service_name | default('minio') }}-data

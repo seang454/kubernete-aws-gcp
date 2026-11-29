@@ -1,0 +1,17 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ minio_service_name | default('minio') }}-monitor
+  namespace: "{{ minio_namespace | default('minio') }}"
+  labels:
+    release: prometheus
+    app.kubernetes.io/name: {{ minio_service_name | default('minio') }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ minio_service_name | default('minio') }}
+  endpoints:
+    - port: minio-api
+      path: /minio/v2/metrics/cluster
+      interval: 30s
+      scrapeTimeout: 10s

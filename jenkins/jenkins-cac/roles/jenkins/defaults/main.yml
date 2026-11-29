@@ -7,3 +7,6 @@ certbot_redirect_http_to_https: true
 jenkins_certbot_verify_renewal: false
 
 jenkins_http_port: 8080
+
+# JVM memory tuning (capped to ~1GB heap for lean single-node testing)
+jenkins_java_opts: "-Xms512m -Xmx1024m -XX:+UseG1GC"

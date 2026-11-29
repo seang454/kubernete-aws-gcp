@@ -194,6 +194,22 @@
     - enable_kafka_ui_route | default(true)
     - enable_kafka_ui | default(true)
 
+- name: Deploy Gateway API HTTPRoute for MinIO Console UI
+  kubernetes.core.k8s:
+    definition: "{{ lookup('template', 'minio-console-httproute.yaml.j2') | from_yaml }}"
+    state: present
+  when:
+    - enable_minio_route | default(true)
+    - enable_minio | default(true)
+
+- name: Deploy Gateway API HTTPRoute for MinIO S3 API
+  kubernetes.core.k8s:
+    definition: "{{ lookup('template', 'minio-s3-httproute.yaml.j2') | from_yaml }}"
+    state: present
+  when:
+    - enable_minio_s3_route | default(true)
+    - enable_minio | default(true)
+
 # ------------------------------------------------------------------------------
 # 4. CLOUDFLARE TUNNEL (CLOUDFLARED)
 # ------------------------------------------------------------------------------
@@ -313,7 +329,9 @@
         "{{ grafana_domain | default('grafana.' + (base_domain | default('seang.shop'))) }}",
         "{{ prometheus_domain | default('prometheus.' + (base_domain | default('seang.shop'))) }}",
         "{{ opensearch_domain | default('opensearch.' + (base_domain | default('seang.shop'))) }}",
-        "{{ jaeger_domain | default('jaeger.' + (base_domain | default('seang.shop'))) }}"
+        "{{ jaeger_domain | default('jaeger.' + (base_domain | default('seang.shop'))) }}",
+        "{{ minio_domain | default('minio.' + (base_domain | default('seang.shop'))) }}",
+        "{{ minio_s3_domain | default('s3.' + (base_domain | default('seang.shop'))) }}"
     ]
 
     for host in targets:
@@ -361,6 +379,8 @@
       - "• Grafana URL:   https://{{ grafana_domain | default('grafana.seang.shop') }}"
       - "• Prometheus URL:https://{{ prometheus_domain | default('prometheus.seang.shop') }}"
       - "• OpenSearch URL:https://{{ opensearch_domain | default('opensearch.seang.shop') }}"
+      - "• MinIO Console: https://{{ minio_domain | default('minio.seang.shop') }}"
+      - "• MinIO S3 API:  https://{{ minio_s3_domain | default('s3.seang.shop') }}"
       - "• DNS-01 Issuer: {{ 'Active (' + (cloudflare_cluster_issuer_name | default('letsencrypt-cloudflare')) + ')' if has_cf_api_token else 'Pending (set cloudflare_api_token in group_vars/all.yml)' }}"
       - "• Tunnel Pods:   {{ 'Active (' + (cloudflare_tunnel_mode | default('token')) + ' mode)' if (has_cf_tunnel_token or has_cf_tunnel_creds) else 'Pending (set cloudflare_tunnel_* in group_vars/all.yml)' }}"
       - "================================================================================"

@@ -15,4 +15,8 @@ YOUR_DEV_TRIVY_VM_IP ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_
 
 [vault]
 YOUR_DEV_VAULT_VM_IP ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
+
+[argocd]
+# Can be the same IP as Jenkins or a dedicated VM
+YOUR_DEV_ARGOCD_VM_IP ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
  

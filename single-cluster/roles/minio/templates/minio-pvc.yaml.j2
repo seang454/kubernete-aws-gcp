@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ minio_service_name | default('minio') }}-data
+  namespace: "{{ minio_namespace | default('minio') }}"
+  labels:
+    app.kubernetes.io/name: {{ minio_service_name | default('minio') }}
+    app.kubernetes.io/part-of: observability-data-lake
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: "{{ minio_storage_class | default(default_storage_class) }}"
+  resources:
+    requests:
+      storage: "{{ minio_storage_size | default('20Gi') }}"

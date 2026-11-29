@@ -1,0 +1,33 @@
+# ==============================================================================
+# Single 8 GB Machine Dev Test Inventory (Strategy 1 & Strategy 2)
+#
+# All active lean testing services point to ONE machine (1.2.3.4).
+# Replace 1.2.3.4 with your single VM's public IP address.
+# ==============================================================================
+
+[jenkins]
+dev-vm-1 ansible_host=1.2.3.4 ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
+
+[harbor]
+dev-vm-1 ansible_host=1.2.3.4 ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
+
+[vault]
+dev-vm-1 ansible_host=1.2.3.4 ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
+
+[argocd]
+dev-vm-1 ansible_host=1.2.3.4 ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
+
+# ------------------------------------------------------------------------------
+# Optional Heavy Tools (Disabled for Lean Stack; un-comment if using 16GB Swap)
+# ------------------------------------------------------------------------------
+[sonarqube]
+# dev-vm-1 ansible_host=1.2.3.4 ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
+
+[nexus]
+# dev-vm-1 ansible_host=1.2.3.4 ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
+
+[defectdojo]
+# dev-vm-1 ansible_host=1.2.3.4 ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
+
+[trivy]
+# dev-vm-1 ansible_host=1.2.3.4 ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa

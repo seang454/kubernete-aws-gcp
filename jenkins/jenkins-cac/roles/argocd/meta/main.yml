@@ -1,0 +1,25 @@
+---
+galaxy_info:
+  role_name: argocd
+  author: seang
+  description: Install lightweight K3s, Argo CD Central Hub, Argo CD CLI, and optional Nginx/Certbot on Ubuntu/Debian.
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - focal
+        - jammy
+        - noble
+    - name: Debian
+      versions:
+        - bullseye
+        - bookworm
+  galaxy_tags:
+    - argocd
+    - gitops
+    - kubernetes
+    - k3s
+    - devops
+dependencies:
+  - role: venv_bootstrap

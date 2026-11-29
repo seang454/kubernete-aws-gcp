@@ -66,7 +66,7 @@ output "worker_private_ips" {
 
 output "security_group_id" {
   description = "AWS worker security group ID."
-  value       = aws_security_group.worker.id
+  value       = try(aws_security_group.worker[0].id, null)
 }
 
 output "key_pair_name" {

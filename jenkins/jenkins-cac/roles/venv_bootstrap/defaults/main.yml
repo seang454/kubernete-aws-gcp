@@ -2,6 +2,13 @@
 # Central environment role for ansible_service_config.
 # Put shared OS packages, Python libraries, and external CLI tooling here.
 
+# Automated Swap Configuration (Disabled by default; enabled for dev in inventories/dev/group_vars/all.yml)
+service_config_enable_swap: false
+service_config_swap_file: /swapfile
+service_config_swap_size_gb: 16
+service_config_swappiness: 10
+service_config_vfs_cache_pressure: 50
+
 service_config_venv: /opt/service-config-venv
 service_config_set_ansible_python_interpreter: false
 

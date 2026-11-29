@@ -48,6 +48,10 @@ locals {
     vault = {
       vault_domain = try(var.cloudflare_dns_records.vault.hostname, "")
     }
+
+    argocd = {
+      argocd_domain = try(var.cloudflare_dns_records.argocd.hostname, "")
+    }
   }
 
   ansible_domain_group_vars = {

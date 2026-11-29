@@ -304,6 +304,16 @@
     - trivy_server_enable | bool
     - trivy_enable_https | bool
 
+- name: Ensure Nginx is reloaded before Trivy Certbot runs
+  ansible.builtin.systemd:
+    name: nginx
+    state: reloaded
+  become: true
+  when:
+    - trivy_server_enable | bool
+    - trivy_enable_https | bool
+    - trivy_cert_needs_issuance | default(false) | bool
+
 - name: Obtain Let's Encrypt certificate for Trivy server
   ansible.builtin.command: >-
     certbot --nginx
