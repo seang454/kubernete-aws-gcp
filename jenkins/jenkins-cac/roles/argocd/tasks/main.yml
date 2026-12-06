@@ -66,6 +66,13 @@
     - argocd_install_k3s | bool
     - not k3s_bin_check.stat.exists
 
+- name: Remove temporary K3s installation script
+  ansible.builtin.file:
+    path: /tmp/k3s_install.sh
+    state: absent
+  become: true
+  when: argocd_install_k3s | bool
+
 - name: Ensure K3s systemd service is started and enabled
   ansible.builtin.systemd:
     name: k3s
@@ -195,6 +202,17 @@
   register: argocd_apply
   changed_when: "'configured' in argocd_apply.stdout or 'created' in argocd_apply.stdout"
 
+- name: Enable apiKey capability for Argo CD admin account
+  ansible.builtin.command:
+    cmd: >-
+      kubectl -n {{ argocd_namespace }} patch configmap argocd-cm
+      --type merge
+      -p '{"data":{"accounts.admin":"apiKey, login"}}'
+  become: true
+  register: argocd_cm_patch
+  changed_when: "'(no change)' not in argocd_cm_patch.stdout"
+  when: argocd_admin_enable_apikey | bool
+
 - name: Configure argocd-server in insecure mode
   ansible.builtin.shell: |
     set -o pipefail
@@ -236,6 +254,178 @@
     cmd: "kubectl wait --for=condition=available --timeout=300s deployment/argocd-server -n {{ argocd_namespace }}"
   changed_when: false
   become: true
+
+# ---- Step 4b: Deploy Argo CD Agent Principal ----
+- name: Bootstrap Argo CD Agent Principal PKI and JWT secrets
+  ansible.builtin.shell: |
+    set -euo pipefail
+    NS="{{ argocd_namespace }}"
+    DAYS="{{ argocd_agent_principal_cert_days }}"
+    DOMAIN="{{ argocd_domain | default('') }}"
+    NODE_IP="{{ ansible_default_ipv4.address | default('') }}"
+    TMPDIR="$(mktemp -d)"
+    trap 'rm -rf "$TMPDIR"' EXIT
+    CHANGED=0
+
+    # 1. Root CA secret (argocd-agent-ca)
+    if ! kubectl -n "$NS" get secret argocd-agent-ca >/dev/null 2>&1; then
+      openssl genrsa -out "$TMPDIR/ca.key" 4096
+      openssl req -x509 -new -nodes -key "$TMPDIR/ca.key" -sha256 -days "$DAYS" \
+        -subj "/CN=argocd-agent-ca" \
+        -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign" \
+        -out "$TMPDIR/ca.crt"
+      kubectl -n "$NS" create secret generic argocd-agent-ca \
+        --type=kubernetes.io/tls \
+        --from-file=tls.crt="$TMPDIR/ca.crt" \
+        --from-file=tls.key="$TMPDIR/ca.key" \
+        --from-file=ca.crt="$TMPDIR/ca.crt"
+      CHANGED=1
+    else
+      kubectl -n "$NS" get secret argocd-agent-ca -o jsonpath='{.data.tls\.crt}' | base64 -d > "$TMPDIR/ca.crt"
+      kubectl -n "$NS" get secret argocd-agent-ca -o jsonpath='{.data.tls\.key}' | base64 -d > "$TMPDIR/ca.key"
+    fi
+
+    # 2. Principal gRPC server TLS secret (argocd-agent-principal-tls)
+    if ! kubectl -n "$NS" get secret argocd-agent-principal-tls >/dev/null 2>&1; then
+      PRINCIPAL_SANS="DNS:argocd-agent-principal,DNS:argocd-agent-principal.${NS},DNS:argocd-agent-principal.${NS}.svc,DNS:argocd-agent-principal.${NS}.svc.cluster.local,DNS:localhost,IP:127.0.0.1"
+      if [ -n "$DOMAIN" ] && [ "$DOMAIN" != "argocd.example.com" ]; then
+        PRINCIPAL_SANS="${PRINCIPAL_SANS},DNS:${DOMAIN}"
+      fi
+      if [ -n "$NODE_IP" ]; then
+        PRINCIPAL_SANS="${PRINCIPAL_SANS},IP:${NODE_IP}"
+      fi
+      cat > "$TMPDIR/principal.ext" <<EXTEOF
+    basicConstraints=CA:FALSE
+    keyUsage=critical,digitalSignature,keyEncipherment
+    extendedKeyUsage=serverAuth
+    subjectAltName=${PRINCIPAL_SANS}
+    EXTEOF
+      openssl genrsa -out "$TMPDIR/principal.key" 2048
+      openssl req -new -key "$TMPDIR/principal.key" -subj "/CN=argocd-agent-principal" -out "$TMPDIR/principal.csr"
+      openssl x509 -req -in "$TMPDIR/principal.csr" -CA "$TMPDIR/ca.crt" -CAkey "$TMPDIR/ca.key" -CAcreateserial \
+        -out "$TMPDIR/principal.crt" -days "$DAYS" -sha256 -extfile "$TMPDIR/principal.ext"
+      kubectl -n "$NS" create secret tls argocd-agent-principal-tls \
+        --cert="$TMPDIR/principal.crt" \
+        --key="$TMPDIR/principal.key"
+      CHANGED=1
+    fi
+
+    # 3. Resource Proxy TLS secret (argocd-agent-resource-proxy-tls)
+    if ! kubectl -n "$NS" get secret argocd-agent-resource-proxy-tls >/dev/null 2>&1; then
+      PROXY_SANS="DNS:argocd-agent-resource-proxy,DNS:argocd-agent-resource-proxy.${NS},DNS:argocd-agent-resource-proxy.${NS}.svc,DNS:argocd-agent-resource-proxy.${NS}.svc.cluster.local,DNS:argocd-agent-principal,DNS:argocd-agent-principal.${NS},DNS:argocd-agent-principal.${NS}.svc,DNS:argocd-agent-principal.${NS}.svc.cluster.local,DNS:localhost,IP:127.0.0.1"
+      cat > "$TMPDIR/proxy.ext" <<EXTEOF
+    basicConstraints=CA:FALSE
+    keyUsage=critical,digitalSignature,keyEncipherment
+    extendedKeyUsage=serverAuth
+    subjectAltName=${PROXY_SANS}
+    EXTEOF
+      openssl genrsa -out "$TMPDIR/proxy.key" 2048
+      openssl req -new -key "$TMPDIR/proxy.key" -subj "/CN=argocd-agent-resource-proxy" -out "$TMPDIR/proxy.csr"
+      openssl x509 -req -in "$TMPDIR/proxy.csr" -CA "$TMPDIR/ca.crt" -CAkey "$TMPDIR/ca.key" -CAcreateserial \
+        -out "$TMPDIR/proxy.crt" -days "$DAYS" -sha256 -extfile "$TMPDIR/proxy.ext"
+      kubectl -n "$NS" create secret tls argocd-agent-resource-proxy-tls \
+        --cert="$TMPDIR/proxy.crt" \
+        --key="$TMPDIR/proxy.key"
+      CHANGED=1
+    fi
+
+    # 4. JWT signing key secret (argocd-agent-jwt)
+    if ! kubectl -n "$NS" get secret argocd-agent-jwt >/dev/null 2>&1; then
+      openssl genrsa -out "$TMPDIR/jwt.key" 4096
+      kubectl -n "$NS" create secret generic argocd-agent-jwt \
+        --from-file=jwt.key="$TMPDIR/jwt.key"
+      CHANGED=1
+    fi
+
+    if [ "$CHANGED" -eq 1 ]; then
+      echo "PKI_SECRETS_CHANGED"
+    fi
+  args:
+    executable: /bin/bash
+  become: true
+  register: argocd_agent_pki_bootstrap
+  changed_when: "'PKI_SECRETS_CHANGED' in argocd_agent_pki_bootstrap.stdout"
+  when:
+    - argocd_agent_principal_enabled | bool
+    - argocd_agent_principal_auto_generate_pki | bool
+
+- name: Render Argo CD Agent Principal manifest
+  ansible.builtin.template:
+    src: argocd_agent_principal.yml.j2
+    dest: /tmp/argocd-agent-principal.yaml
+    mode: "0644"
+  become: true
+  when: argocd_agent_principal_enabled | bool
+
+- name: Apply Argo CD Agent Principal manifest
+  ansible.builtin.command:
+    cmd: "kubectl apply -f /tmp/argocd-agent-principal.yaml"
+  become: true
+  register: argocd_agent_principal_apply
+  changed_when: "'configured' in argocd_agent_principal_apply.stdout or 'created' in argocd_agent_principal_apply.stdout"
+  when: argocd_agent_principal_enabled | bool
+
+- name: Restart Argo CD Agent Principal after PKI secret bootstrap
+  ansible.builtin.command:
+    cmd: "kubectl -n {{ argocd_namespace }} rollout restart deployment/argocd-agent-principal"
+  become: true
+  when:
+    - argocd_agent_principal_enabled | bool
+    - argocd_agent_pki_bootstrap is changed
+
+- name: Wait for Argo CD Agent Principal rollout to complete
+  ansible.builtin.command:
+    cmd: "kubectl rollout status deployment/argocd-agent-principal -n {{ argocd_namespace }} --timeout=180s"
+  changed_when: false
+  become: true
+  when: argocd_agent_principal_enabled | bool
+
+- name: Allow Argo CD server to display Applications from agent namespaces
+  ansible.builtin.command:
+    cmd: >-
+      kubectl -n {{ argocd_namespace }} patch configmap argocd-cmd-params-cm
+      --type merge
+      -p '{"data":{"application.namespaces":"{{ argocd_agent_principal_allowed_namespaces }}"}}'
+  become: true
+  register: argocd_cmd_params_patch
+  changed_when: "'(no change)' not in argocd_cmd_params_patch.stdout"
+  when:
+    - argocd_agent_principal_enabled | bool
+    - argocd_agent_principal_allowed_namespaces | length > 0
+
+- name: Allow default AppProject to include Applications from agent namespaces
+  ansible.builtin.command:
+    cmd: >-
+      kubectl -n {{ argocd_namespace }} patch appproject default
+      --type merge
+      -p '{"spec":{"sourceNamespaces":{{ argocd_agent_principal_allowed_namespaces.split(",") | map("trim") | list | to_json }}}}'
+  become: true
+  register: argocd_default_project_patch
+  retries: 6
+  delay: 5
+  until: argocd_default_project_patch.rc == 0
+  changed_when: "'(no change)' not in argocd_default_project_patch.stdout"
+  when:
+    - argocd_agent_principal_enabled | bool
+    - argocd_agent_principal_allowed_namespaces | length > 0
+
+- name: Restart Argo CD server to apply application.namespaces update
+  ansible.builtin.command:
+    cmd: "kubectl -n {{ argocd_namespace }} rollout restart deployment/argocd-server"
+  become: true
+  when:
+    - argocd_agent_principal_enabled | bool
+    - argocd_cmd_params_patch is changed
+
+- name: Wait for Argo CD server rollout after application.namespaces update
+  ansible.builtin.command:
+    cmd: "kubectl rollout status deployment/argocd-server -n {{ argocd_namespace }} --timeout=180s"
+  changed_when: false
+  become: true
+  when:
+    - argocd_agent_principal_enabled | bool
+    - argocd_cmd_params_patch is changed
 
 # ---- Step 5: Install Argo CD CLI ----
 - name: Determine architecture mapping
@@ -308,6 +498,14 @@
   ansible.builtin.meta: flush_handlers
   when: argocd_enable_https | bool
 
+- name: Restore valid SSL certificate backup for Argo CD if available
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: restore.yml
+  vars:
+    cert_domain: "{{ argocd_domain }}"
+  when: argocd_enable_https | bool
+
 - name: Check if SSL certificate exists
   ansible.builtin.stat:
     path: "/etc/letsencrypt/live/{{ argocd_domain }}/fullchain.pem"
@@ -326,6 +524,11 @@
       {{ '--staging' if certbot_staging else '' }}
   become: true
   register: argocd_certbot_result
+  retries: 3
+  delay: 15
+  until: >-
+    argocd_certbot_result.rc == 0
+    or ('Certificate not yet due for renewal' in (argocd_certbot_result.stdout | default('')))
   changed_when: "'Certificate not yet due for renewal' not in argocd_certbot_result.stdout"
   failed_when:
     - argocd_certbot_result.rc != 0
@@ -334,6 +537,14 @@
   when:
     - argocd_enable_https | bool
     - not (argocd_cert_stat.stat.exists | default(false))
+
+- name: Back up valid SSL certificate for Argo CD to local machine
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: backup.yml
+  vars:
+    cert_domain: "{{ argocd_domain }}"
+  when: argocd_enable_https | bool
 
 - name: Deploy final Nginx HTTPS configuration for Argo CD
   ansible.builtin.template:
@@ -395,9 +606,13 @@
       - "Default Username      : admin"
       - "Initial Admin Password: {{ argocd_admin_password }}"
       - "CLI Version           : {{ argocd_cli_version_output.stdout | default('installed') }}"
+      - "Agent Principal       : {{ 'deployed (' + argocd_agent_principal_service_type + ':' + (argocd_agent_principal_nodeport | string if argocd_agent_principal_service_type == 'NodePort' else argocd_agent_principal_listen_port | string) + ')' if argocd_agent_principal_enabled else 'disabled' }}"
       - "----------------------------------------------------------"
       - "To connect external clusters:"
       - "  argocd login localhost:{{ argocd_nodeport_http }} --username admin --password <password> --insecure"
       - "  argocd cluster add <target-cluster-context-name>"
+      - "To watch agent principal connections:"
+      - "  sudo kubectl -n {{ argocd_namespace }} get pods -l app.kubernetes.io/name=argocd-agent-principal"
+      - "  sudo kubectl -n {{ argocd_namespace }} logs -f deploy/argocd-agent-principal"
       - "=========================================================="
   when: argocd_verify_install | bool

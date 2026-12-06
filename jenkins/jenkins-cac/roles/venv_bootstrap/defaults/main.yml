@@ -5,7 +5,7 @@
 # Automated Swap Configuration (Disabled by default; enabled for dev in inventories/dev/group_vars/all.yml)
 service_config_enable_swap: false
 service_config_swap_file: /swapfile
-service_config_swap_size_gb: 16
+service_config_swap_size_gb: 4
 service_config_swappiness: 10
 service_config_vfs_cache_pressure: 50
 

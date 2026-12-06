@@ -12,11 +12,27 @@ argocd_version: "v2.12.6"
 argocd_namespace: "argocd"
 argocd_manifest_url: "https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_version }}/manifests/install.yaml"
 argocd_insecure: true  # Runs argocd-server with --insecure flag (ideal behind reverse proxy or internal network)
+argocd_admin_enable_apikey: true  # Grants apiKey capability to the admin account in argocd-cm
 
 # Argo CD Service exposure
 argocd_service_type: "NodePort"  # NodePort, ClusterIP, or LoadBalancer
 argocd_nodeport_http: 30080
 argocd_nodeport_https: 30443
+
+# Argo CD Agent Principal (Central Hub receiver for remote/private cluster agents)
+argocd_agent_principal_enabled: true
+argocd_agent_principal_auto_generate_pki: true  # Auto-creates argocd-agent-ca, principal/resource-proxy TLS, and JWT secrets if missing
+argocd_agent_principal_cert_days: 3650
+argocd_agent_principal_image: "ghcr.io/argoproj-labs/argocd-agent/argocd-agent:latest"
+argocd_agent_principal_listen_host: "0.0.0.0"
+argocd_agent_principal_listen_port: 8443
+argocd_agent_principal_resource_proxy_port: 9090
+argocd_agent_principal_allowed_namespaces: "cluster-*"
+argocd_agent_principal_auth: "mtls:subject:CN=([^,]+)"
+argocd_agent_principal_insecure_tls_generate: false
+argocd_agent_principal_log_level: "info"
+argocd_agent_principal_service_type: "NodePort"  # ClusterIP, NodePort, or LoadBalancer
+argocd_agent_principal_nodeport: 30843  # Used when argocd_agent_principal_service_type == 'NodePort'
 
 # Argo CD CLI installation
 argocd_cli_install: true

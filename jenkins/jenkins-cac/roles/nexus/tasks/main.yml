@@ -180,6 +180,14 @@
   when: nexus_status.status == 200
 
 # ---- Certbot SSL (runs after Nexus is ready to avoid 502) ----
+- name: Restore valid SSL certificate backup for Nexus UI if available
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: restore.yml
+  vars:
+    cert_domain: "{{ nexus_domain }}"
+  when: nexus_enable_https | bool
+
 - name: Check if SSL certificate already exists for Nexus UI
   ansible.builtin.stat:
     path: "/etc/letsencrypt/live/{{ nexus_domain }}/fullchain.pem"
@@ -252,6 +260,11 @@
       {{ '--staging' if certbot_staging else '' }}
   become: true
   register: certbot_nexus_result
+  retries: 3
+  delay: 15
+  until: >-
+    certbot_nexus_result.rc == 0
+    or ('Certificate not yet due for renewal' in (certbot_nexus_result.stdout | default('')))
   changed_when: "'Certificate not yet due for renewal' not in certbot_nexus_result.stdout"
   failed_when:
     - certbot_nexus_result.rc != 0
@@ -261,6 +274,14 @@
     - nexus_enable_https | bool
     - nexus_ui_cert_needs_issuance | default(false) | bool
 
+- name: Back up valid SSL certificate for Nexus UI to local machine
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: backup.yml
+  vars:
+    cert_domain: "{{ nexus_domain }}"
+  when: nexus_enable_https | bool
+
 - name: Deploy final Nginx HTTPS config for Nexus UI
   ansible.builtin.template:
     src: nexus_nginx_https.conf.j2
@@ -268,6 +289,14 @@
     mode: "0644"
   become: true
   notify: Reload Nginx
+  when: nexus_enable_https | bool
+
+- name: Restore valid SSL certificate backup for Nexus Docker repo if available
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: restore.yml
+  vars:
+    cert_domain: "{{ nexus_docker_repo_domain }}"
   when: nexus_enable_https | bool
 
 - name: Check if SSL certificate already exists for Docker repo domain
@@ -325,6 +354,11 @@
       {{ '--staging' if certbot_staging else '' }}
   become: true
   register: certbot_docker_repo_result
+  retries: 3
+  delay: 15
+  until: >-
+    certbot_docker_repo_result.rc == 0
+    or ('Certificate not yet due for renewal' in (certbot_docker_repo_result.stdout | default('')))
   changed_when: "'Certificate not yet due for renewal' not in certbot_docker_repo_result.stdout"
   failed_when:
     - certbot_docker_repo_result.rc != 0
@@ -332,6 +366,14 @@
   when:
     - nexus_enable_https | bool
     - nexus_docker_cert_needs_issuance | default(false) | bool
+
+- name: Back up valid SSL certificate for Nexus Docker repo to local machine
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: backup.yml
+  vars:
+    cert_domain: "{{ nexus_docker_repo_domain }}"
+  when: nexus_enable_https | bool
 
 - name: Ensure Certbot auto-renewal timer is enabled
   ansible.builtin.systemd:

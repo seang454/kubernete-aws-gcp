@@ -2,5 +2,8 @@
 - name: Configure DefectDojo server
   hosts: defectdojo
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - defectdojo

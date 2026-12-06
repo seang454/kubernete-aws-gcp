@@ -33,6 +33,13 @@
   become: true
   when: trivy_install_method == 'apt'
 
+- name: Remove temporary Trivy GPG key file
+  ansible.builtin.file:
+    path: /tmp/trivy-public.key
+    state: absent
+  become: true
+  when: trivy_install_method == 'apt'
+
 - name: Set keyring permissions
   ansible.builtin.file:
     path: "{{ trivy_apt_keyring_path }}"
@@ -132,6 +139,16 @@
     dest: "{{ trivy_binary_install_dir }}/trivy"
     mode: "0755"
     remote_src: true
+  become: true
+  when: trivy_install_method == 'binary'
+
+- name: Remove temporary Trivy binary archive and extract directory
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/tmp/trivy-{{ trivy_resolved_binary_version }}.tar.gz"
+    - /tmp/trivy-binary
   become: true
   when: trivy_install_method == 'binary'
 
@@ -254,6 +271,16 @@
     - trivy_server_enable | bool
     - trivy_enable_https | bool
 
+- name: Restore valid SSL certificate backup for Trivy server if available
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: restore.yml
+  vars:
+    cert_domain: "{{ trivy_server_domain }}"
+  when:
+    - trivy_server_enable | bool
+    - trivy_enable_https | bool
+
 - name: Check if Trivy certificate already exists
   ansible.builtin.stat:
     path: "/etc/letsencrypt/live/{{ trivy_server_domain }}/fullchain.pem"
@@ -325,6 +352,11 @@
     {{ '--staging' if certbot_staging else '' }}
   become: true
   register: trivy_certbot_result
+  retries: 3
+  delay: 15
+  until: >-
+    trivy_certbot_result.rc == 0
+    or ('Certificate not yet due for renewal' in (trivy_certbot_result.stdout | default('')))
   changed_when: "'Certificate not yet due for renewal' not in trivy_certbot_result.stdout"
   failed_when:
     - trivy_certbot_result.rc != 0
@@ -334,6 +366,16 @@
     - trivy_server_enable | bool
     - trivy_enable_https | bool
     - trivy_cert_needs_issuance | default(false) | bool
+
+- name: Back up valid SSL certificate for Trivy server to local machine
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: backup.yml
+  vars:
+    cert_domain: "{{ trivy_server_domain }}"
+  when:
+    - trivy_server_enable | bool
+    - trivy_enable_https | bool
 
 - name: Deploy final Nginx HTTPS config for Trivy server
   ansible.builtin.template:

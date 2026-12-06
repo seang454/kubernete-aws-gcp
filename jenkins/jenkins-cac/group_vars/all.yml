@@ -8,13 +8,18 @@
 certbot_email: "pengseangsim@210.gmail.com"
 certbot_staging: false
 
+# Automatic SSL certificate backup & restore (stored locally outside the git repo)
+certbot_backup_enabled: true
+certbot_backup_dir: "{{ lookup('env', 'HOME') }}/.cert-backups"
+certbot_backup_min_valid_days: 7
+
 # ==============================================================================
-# Strategy 1: The 16 GB Swap Trick for Single-Machine Dev Testing
+# Automated Swap File Configuration for Single-Machine Dev Testing
 # ==============================================================================
-# Automatically creates and enables a 16 GB swapfile on the SSD so an 8 GB machine
-# has ~24 GB total usable memory (8 GB Physical RAM + 16 GB Swap).
+# Creates and enables a swapfile on the root disk (default 4 GB to avoid filling
+# smaller dev disks; increase only if your VM has plenty of free disk space).
 service_config_enable_swap: true
 service_config_swap_file: /swapfile
-service_config_swap_size_gb: 16
+service_config_swap_size_gb: 4
 service_config_swappiness: 10
 service_config_vfs_cache_pressure: 50

@@ -2,5 +2,8 @@
 - name: Configure Argo CD Central Hub
   hosts: "{{ argocd_target_hosts | default('argocd') }}"
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - argocd

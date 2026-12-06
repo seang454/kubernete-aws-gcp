@@ -1,0 +1,188 @@
+---
+# ==============================================================================
+# Auto-restore valid SSL certificate backup for {{ cert_domain }} before Certbot
+# Flow:
+#   1. Check if VM already has a valid (non-expired, matching prod/staging) cert.
+#   2. If not, check local backup at {{ certbot_backup_dir }}/{{ cert_domain }}.tar.gz.
+#   3. If backup exists & is valid (not expired), restore it to /etc/letsencrypt/.
+#   4. If backup is expired/missing and VM cert is expired, clean up expired cert
+#      so Certbot will request a fresh one.
+# ==============================================================================
+
+- name: Reset certificate restore state facts ({{ cert_domain }})
+  ansible.builtin.set_fact:
+    _certbot_vm_cert_valid: false
+    _certbot_local_backup_valid: false
+
+- name: Check if SSL certificate exists on target host ({{ cert_domain }})
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ cert_domain }}/fullchain.pem"
+  register: _certbot_vm_stat
+  become: true
+  when:
+    - certbot_backup_enabled | default(true) | bool
+    - cert_domain is defined
+    - cert_domain | length > 0
+
+- name: Check validity and issuer of existing SSL certificate on target host ({{ cert_domain }})
+  ansible.builtin.command:
+    cmd: >-
+      openssl x509
+      -in /etc/letsencrypt/live/{{ cert_domain }}/fullchain.pem
+      -noout
+      -checkend {{ (certbot_backup_min_valid_days | default(7) | int) * 86400 }}
+      -issuer
+  register: _certbot_vm_check
+  changed_when: false
+  failed_when: false
+  become: true
+  when:
+    - certbot_backup_enabled | default(true) | bool
+    - cert_domain is defined
+    - cert_domain | length > 0
+    - _certbot_vm_stat.stat.exists | default(false)
+
+- name: Determine whether target host certificate is already valid ({{ cert_domain }})
+  ansible.builtin.set_fact:
+    _certbot_vm_cert_valid: >-
+      {{
+        (_certbot_vm_stat.stat.exists | default(false))
+        and (_certbot_vm_check.rc | default(1) == 0)
+        and (
+          (
+            certbot_staging | default(false) | bool
+            and (
+              "Let's Encrypt" in (_certbot_vm_check.stdout | default(''))
+              or "Fake LE" in (_certbot_vm_check.stdout | default(''))
+            )
+          )
+          or (
+            not (certbot_staging | default(false) | bool)
+            and "Let's Encrypt" in (_certbot_vm_check.stdout | default(''))
+            and "Fake LE" not in (_certbot_vm_check.stdout | default(''))
+          )
+        )
+      }}
+  when:
+    - certbot_backup_enabled | default(true) | bool
+    - cert_domain is defined
+    - cert_domain | length > 0
+
+- name: Check if local certificate backup exists ({{ cert_domain }})
+  ansible.builtin.stat:
+    path: "{{ certbot_backup_dir | default(lookup('env', 'HOME') ~ '/.cert-backups') }}/{{ cert_domain }}.tar.gz"
+  register: _certbot_local_backup_stat
+  delegate_to: localhost
+  become: false
+  when:
+    - certbot_backup_enabled | default(true) | bool
+    - cert_domain is defined
+    - cert_domain | length > 0
+    - not (_certbot_vm_cert_valid | default(false) | bool)
+
+- name: Inspect expiration and issuer of local certificate backup ({{ cert_domain }})
+  ansible.builtin.shell: |
+    set -euo pipefail
+    tmpdir=$(mktemp -d)
+    trap 'rm -rf "$tmpdir"' EXIT
+    tar -xzf "{{ certbot_backup_dir | default(lookup('env', 'HOME') ~ '/.cert-backups') }}/{{ cert_domain }}.tar.gz" -C "$tmpdir"
+    cert_file="$tmpdir/etc/letsencrypt/live/{{ cert_domain }}/fullchain.pem"
+    [ -f "$cert_file" ] || exit 2
+    openssl x509 -in "$cert_file" -noout -checkend {{ (certbot_backup_min_valid_days | default(7) | int) * 86400 }} -issuer
+  args:
+    executable: /bin/bash
+  register: _certbot_local_backup_check
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+  become: false
+  when:
+    - certbot_backup_enabled | default(true) | bool
+    - cert_domain is defined
+    - cert_domain | length > 0
+    - not (_certbot_vm_cert_valid | default(false) | bool)
+    - _certbot_local_backup_stat.stat.exists | default(false)
+
+- name: Determine whether local certificate backup is valid for restore ({{ cert_domain }})
+  ansible.builtin.set_fact:
+    _certbot_local_backup_valid: >-
+      {{
+        (_certbot_local_backup_stat.stat.exists | default(false))
+        and (_certbot_local_backup_check.rc | default(1) == 0)
+        and (
+          (
+            certbot_staging | default(false) | bool
+            and (
+              "Let's Encrypt" in (_certbot_local_backup_check.stdout | default(''))
+              or "Fake LE" in (_certbot_local_backup_check.stdout | default(''))
+            )
+          )
+          or (
+            not (certbot_staging | default(false) | bool)
+            and "Let's Encrypt" in (_certbot_local_backup_check.stdout | default(''))
+            and "Fake LE" not in (_certbot_local_backup_check.stdout | default(''))
+          )
+        )
+      }}
+  when:
+    - certbot_backup_enabled | default(true) | bool
+    - cert_domain is defined
+    - cert_domain | length > 0
+    - not (_certbot_vm_cert_valid | default(false) | bool)
+
+- name: Restore valid SSL certificate backup to target host ({{ cert_domain }})
+  when:
+    - certbot_backup_enabled | default(true) | bool
+    - cert_domain is defined
+    - cert_domain | length > 0
+    - not (_certbot_vm_cert_valid | default(false) | bool)
+    - _certbot_local_backup_valid | default(false) | bool
+  block:
+    - name: Copy local certificate backup archive to target host ({{ cert_domain }})
+      ansible.builtin.copy:
+        src: "{{ certbot_backup_dir | default(lookup('env', 'HOME') ~ '/.cert-backups') }}/{{ cert_domain }}.tar.gz"
+        dest: "/tmp/cert-restore-{{ cert_domain }}.tar.gz"
+        mode: "0600"
+      become: true
+
+    - name: Extract restored certificate backup into /etc/letsencrypt ({{ cert_domain }})
+      ansible.builtin.command:
+        cmd: "tar -xzf /tmp/cert-restore-{{ cert_domain }}.tar.gz -C /"
+      become: true
+      changed_when: true
+
+    - name: Remove temporary certificate restore archive on target host ({{ cert_domain }})
+      ansible.builtin.file:
+        path: "/tmp/cert-restore-{{ cert_domain }}.tar.gz"
+        state: absent
+      become: true
+
+    - name: Log restored certificate backup ({{ cert_domain }})
+      ansible.builtin.debug:
+        msg: "Restored valid SSL certificate for {{ cert_domain }} from {{ certbot_backup_dir | default(lookup('env', 'HOME') ~ '/.cert-backups') }}/{{ cert_domain }}.tar.gz (skipping Certbot)."
+
+- name: Notify when local certificate backup is expired or invalid ({{ cert_domain }})
+  ansible.builtin.debug:
+    msg: >-
+      Existing local backup for {{ cert_domain }} is expired (or within {{ certbot_backup_min_valid_days | default(7) }} days of expiry / wrong issuer).
+      Certbot will request a fresh certificate and replace the backup.
+  when:
+    - certbot_backup_enabled | default(true) | bool
+    - cert_domain is defined
+    - cert_domain | length > 0
+    - not (_certbot_vm_cert_valid | default(false) | bool)
+    - _certbot_local_backup_stat.stat.exists | default(false)
+    - not (_certbot_local_backup_valid | default(false) | bool)
+
+- name: Remove expired SSL certificate on target host so Certbot requests a fresh one ({{ cert_domain }})
+  ansible.builtin.command:
+    cmd: "certbot delete --non-interactive --cert-name {{ cert_domain }}"
+  become: true
+  failed_when: false
+  when:
+    - certbot_backup_enabled | default(true) | bool
+    - cert_domain is defined
+    - cert_domain | length > 0
+    - _certbot_vm_stat.stat.exists | default(false)
+    - not (_certbot_vm_cert_valid | default(false) | bool)
+    - not (_certbot_local_backup_valid | default(false) | bool)

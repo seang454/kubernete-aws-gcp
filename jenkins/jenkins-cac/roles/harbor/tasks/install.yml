@@ -50,7 +50,7 @@
     url: "http://127.0.0.1:{{ harbor_http_port }}/api/v2.0/systeminfo"
     status_code: [200, 401, 403, 404]
   register: harbor_health
-  until: harbor_health.status is defined
+  until: harbor_health.status is defined and harbor_health.status in [200, 401, 403, 404]
   retries: 30
   delay: 10
   ignore_errors: true

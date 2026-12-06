@@ -1,0 +1,5 @@
+---
+certbot_backup_enabled: true
+certbot_backup_dir: "{{ lookup('env', 'HOME') }}/.cert-backups"
+certbot_backup_min_valid_days: 7
+certbot_backup_include_staging: false

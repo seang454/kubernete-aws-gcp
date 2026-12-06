@@ -69,11 +69,17 @@
     create_home: false
     shell: /usr/sbin/nologin
 
+- name: Check if SonarQube version is already extracted
+  ansible.builtin.stat:
+    path: "/opt/sonarqube-{{ sonarqube_version }}"
+  register: sonarqube_extracted_dir
+
 - name: Download SonarQube archive
   ansible.builtin.get_url:
     url: "https://binaries.sonarsource.com/Distribution/sonarqube/sonarqube-{{ sonarqube_version }}.zip"
     dest: "/tmp/sonarqube-{{ sonarqube_version }}.zip"
     mode: "0644"
+  when: not sonarqube_extracted_dir.stat.exists
 
 - name: Extract SonarQube archive
   ansible.builtin.unarchive:
@@ -81,6 +87,12 @@
     dest: /opt
     remote_src: true
     creates: "/opt/sonarqube-{{ sonarqube_version }}"
+  when: not sonarqube_extracted_dir.stat.exists
+
+- name: Remove downloaded SonarQube archive to save disk space
+  ansible.builtin.file:
+    path: "/tmp/sonarqube-{{ sonarqube_version }}.zip"
+    state: absent
 
 - name: Link SonarQube install directory
   ansible.builtin.file:
@@ -188,6 +200,14 @@
   ansible.builtin.meta: flush_handlers
   when: sonarqube_enable_https | bool
 
+- name: Restore valid SSL certificate backup for SonarQube if available
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: restore.yml
+  vars:
+    cert_domain: "{{ sonarqube_domain }}"
+  when: sonarqube_enable_https | bool
+
 - name: Check if SonarQube certificate already exists
   ansible.builtin.stat:
     path: "/etc/letsencrypt/live/{{ sonarqube_domain }}/fullchain.pem"
@@ -241,6 +261,11 @@
     {{ '--redirect' if certbot_redirect_http_to_https else '' }}
     {{ '--staging' if certbot_staging else '' }}
   register: sonarqube_certbot_result
+  retries: 3
+  delay: 15
+  until: >-
+    sonarqube_certbot_result.rc == 0
+    or ('Certificate not yet due for renewal' in (sonarqube_certbot_result.stdout | default('')))
   changed_when: "'Certificate not yet due for renewal' not in sonarqube_certbot_result.stdout"
   failed_when:
     - sonarqube_certbot_result.rc != 0
@@ -249,6 +274,14 @@
   when:
     - sonarqube_enable_https | bool
     - sonarqube_cert_needs_issuance | default(false) | bool
+
+- name: Back up valid SSL certificate for SonarQube to local machine
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: backup.yml
+  vars:
+    cert_domain: "{{ sonarqube_domain }}"
+  when: sonarqube_enable_https | bool
 
 - name: Deploy final Nginx HTTPS config for SonarQube
   ansible.builtin.template:

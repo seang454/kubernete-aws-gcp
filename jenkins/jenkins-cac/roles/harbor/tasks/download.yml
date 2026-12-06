@@ -27,6 +27,11 @@
     remote_src: true
   when: not harbor_already_extracted.stat.exists or harbor_force_reinstall | bool
 
+- name: Remove downloaded Harbor installer archive to save disk space
+  ansible.builtin.file:
+    path: "{{ harbor_download_tmp_dir }}/{{ harbor_installer_filename }}"
+    state: absent
+
 - name: Ensure install.sh is executable
   ansible.builtin.file:
     path: "{{ harbor_install_dir }}/install.sh"

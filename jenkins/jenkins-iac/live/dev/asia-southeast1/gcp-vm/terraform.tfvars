@@ -158,7 +158,7 @@ cloudflare_api_token  = ""
 # If you enable Cloudflare DNS with vm_index = 2, set instance_count = 2.
 cloudflare_dns_records = {
   defectdojo = {
-    hostname = "defectdojo-pro.seang.shop"
+    hostname = "defectdojo-production.seang.shop"
     type     = "A"
     vm_index = 2
     proxied  = false
@@ -166,7 +166,7 @@ cloudflare_dns_records = {
   }
 
   harbor = {
-    hostname = "harbor-pro.seang.shop"
+    hostname = "harbor-production.seang.shop"
     type     = "A"
     vm_index = 3
     proxied  = false
@@ -174,7 +174,7 @@ cloudflare_dns_records = {
   }
 
   jenkins = {
-    hostname = "jenkins-pro.seang.shop"
+    hostname = "jenkins-production.seang.shop"
     type     = "A"
     vm_index = 1
     proxied  = false
@@ -182,7 +182,7 @@ cloudflare_dns_records = {
   }
 
   sonarqube = {
-    hostname = "sonarqube-pro.seang.shop"
+    hostname = "sonarqube-production.seang.shop"
     type     = "A"
     vm_index = 2
     proxied  = false
@@ -190,7 +190,7 @@ cloudflare_dns_records = {
   }
 
   nexus = {
-    hostname = "nexus-pro.seang.shop"
+    hostname = "nexus-production.seang.shop"
     type     = "A"
     vm_index = 2
     proxied  = false
@@ -198,7 +198,7 @@ cloudflare_dns_records = {
   }
 
   nexus_docker = {
-    hostname             = "docker-pro.seang.shop"
+    hostname             = "docker-production.seang.shop"
     type                 = "A"
     vm_index             = 2
     proxied              = false
@@ -207,7 +207,7 @@ cloudflare_dns_records = {
   }
 
   vault = {
-    hostname = "vault-pro.seang.shop"
+    hostname = "vault-production.seang.shop"
     type     = "A"
     vm_index = 3
     proxied  = false
@@ -215,7 +215,7 @@ cloudflare_dns_records = {
   }
 
   trivy = {
-    hostname = "trivy-pro.seang.shop"
+    hostname = "trivy-production.seang.shop"
     type     = "A"
     vm_index = 3
     proxied  = false
@@ -223,7 +223,7 @@ cloudflare_dns_records = {
   }
 
   argocd = {
-    hostname = "argocd-pro.seang.shop"
+    hostname = "argocd-production.seang.shop"
     type     = "A"
     vm_index = 3
     proxied  = false
@@ -233,7 +233,7 @@ cloudflare_dns_records = {
   defectdojo_alias = {
     hostname = "dojo.seang.shop"
     type     = "CNAME"
-    content  = "defectdojo-pro.seang.shop"
+    content  = "defectdojo-production.seang.shop"
     proxied  = false
     enabled  = false
   }
@@ -241,7 +241,7 @@ cloudflare_dns_records = {
   jenkins_alias = {
     hostname = "ci.seang.shop"
     type     = "CNAME"
-    content  = "jenkins-pro.seang.shop"
+    content  = "jenkins-production.seang.shop"
     proxied  = false
     enabled  = false
   }
@@ -249,7 +249,7 @@ cloudflare_dns_records = {
   nexus_alias = {
     hostname = "repo.seang.shop"
     type     = "CNAME"
-    content  = "nexus-pro.seang.shop"
+    content  = "nexus-production.seang.shop"
     proxied  = false
     enabled  = false
   }
@@ -257,7 +257,7 @@ cloudflare_dns_records = {
   nexus_docker_alias = {
     hostname = "registry.seang.shop"
     type     = "CNAME"
-    content  = "docker-pro.seang.shop"
+    content  = "docker-production.seang.shop"
     proxied  = false
     enabled  = false
   }
@@ -265,7 +265,7 @@ cloudflare_dns_records = {
   sonarqube_alias = {
     hostname = "quality.seang.shop"
     type     = "CNAME"
-    content  = "sonarqube-pro.seang.shop"
+    content  = "sonarqube-production.seang.shop"
     proxied  = false
     enabled  = false
   }
@@ -273,7 +273,7 @@ cloudflare_dns_records = {
   trivy_alias = {
     hostname = "scanner.seang.shop"
     type     = "CNAME"
-    content  = "trivy-pro.seang.shop"
+    content  = "trivy-production.seang.shop"
     proxied  = false
     enabled  = false
   }
@@ -281,7 +281,7 @@ cloudflare_dns_records = {
   vault_alias = {
     hostname = "secrets.seang.shop"
     type     = "CNAME"
-    content  = "vault-pro.seang.shop"
+    content  = "vault-production.seang.shop"
     proxied  = false
     enabled  = false
   }

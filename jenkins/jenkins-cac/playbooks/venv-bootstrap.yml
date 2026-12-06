@@ -2,5 +2,8 @@
 - name: Bootstrap shared service environment
   hosts: all
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - venv_bootstrap

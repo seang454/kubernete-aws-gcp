@@ -5,6 +5,17 @@
       - ansible_facts["os_family"] == "Debian"
     fail_msg: "ansible_service_config currently supports Debian/Ubuntu targets."
 
+- name: Configure APT to automatically discard downloaded .deb archives
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/99-no-cache
+    mode: "0644"
+    content: |
+      APT::Keep-Downloaded-Packages "false";
+
+- name: Clean existing APT package cache to reclaim disk space
+  ansible.builtin.apt:
+    clean: true
+
 - name: Update apt cache
   ansible.builtin.apt:
     update_cache: true

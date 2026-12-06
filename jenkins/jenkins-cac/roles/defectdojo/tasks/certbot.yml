@@ -1,4 +1,11 @@
 ---
+- name: Restore valid SSL certificate backup for DefectDojo if available
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: restore.yml
+  vars:
+    cert_domain: "{{ defectdojo_domain }}"
+
 - name: Check if certificate already exists
   ansible.builtin.stat:
     path: "/etc/letsencrypt/live/{{ defectdojo_domain }}/fullchain.pem"
@@ -48,6 +55,12 @@
     {% if certbot_staging %}--staging{% endif %}
     {% if certbot_redirect_http_to_https %}--redirect{% endif %}
   register: defectdojo_certbot_result
+  retries: 3
+  delay: 15
+  until: >-
+    defectdojo_certbot_result.rc == 0
+    or ('Certificate not yet due for renewal' in (defectdojo_certbot_result.stdout | default('')))
+    or ('too many certificates' in (defectdojo_certbot_result.stderr | default('')))
   changed_when: "'Certificate not yet due for renewal' not in (defectdojo_certbot_result.stdout | default(''))"
   failed_when:
     - defectdojo_certbot_result.rc != 0
@@ -55,6 +68,28 @@
     - "'too many certificates' not in (defectdojo_certbot_result.stderr | default(''))"
   when: defectdojo_cert_needs_issuance | default(false) | bool
   notify: reload nginx
+
+- name: Warn if Let's Encrypt rate limit was reached for DefectDojo
+  ansible.builtin.debug:
+    msg: >-
+      Let's Encrypt production rate limit reached for {{ defectdojo_domain }}.
+      Keeping HTTP Nginx config active. Set 'certbot_staging: true' in group_vars/all.yml during dev testing.
+  when:
+    - defectdojo_certbot_result is defined
+    - "'too many certificates' in (defectdojo_certbot_result.stderr | default(''))"
+
+- name: Verify SSL certificate exists for DefectDojo after certbot
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ defectdojo_domain }}/fullchain.pem"
+  register: defectdojo_cert_after_certbot
+
+- name: Back up valid SSL certificate for DefectDojo to local machine
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: backup.yml
+  vars:
+    cert_domain: "{{ defectdojo_domain }}"
+  when: defectdojo_cert_after_certbot.stat.exists | default(false)
 
 - name: Deploy final Nginx HTTPS config
   ansible.builtin.template:
@@ -64,6 +99,7 @@
     group: root
     mode: "0644"
   notify: reload nginx
+  when: defectdojo_cert_after_certbot.stat.exists | default(false)
 
 - name: Ensure Certbot auto-renewal timer is enabled
   ansible.builtin.systemd:

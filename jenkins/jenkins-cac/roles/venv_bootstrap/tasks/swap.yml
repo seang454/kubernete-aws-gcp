@@ -1,6 +1,6 @@
 ---
 # ==============================================================================
-# Automated Swap File Configuration (Strategy 1: 16 GB Virtual Memory Safeguard)
+# Automated Swap File Configuration
 # ==============================================================================
 
 - name: Check if swapfile exists
@@ -9,13 +9,96 @@
   register: swap_file_stat
   when: service_config_enable_swap | bool
 
-- name: Allocate 16GB swap file via fallocate
+- name: Determine whether swapfile needs creation or resizing
+  ansible.builtin.set_fact:
+    service_config_swap_needs_recreate: >-
+      {{
+        not swap_file_stat.stat.exists
+        or (swap_file_stat.stat.size | default(0) | int) != ((service_config_swap_size_gb | int) * 1073741824)
+      }}
+  when: service_config_enable_swap | bool
+
+- name: Check active swap devices
+  ansible.builtin.command:
+    cmd: "swapon --show=NAME --noheadings"
+  register: active_swap_devices
+  changed_when: false
+  become: true
+  when: service_config_enable_swap | bool
+
+- name: Check if available RAM is sufficient to safely disable active swap
+  ansible.builtin.shell: |
+    avail_kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+    swap_total_kb=$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo)
+    swap_free_kb=$(awk '/^SwapFree:/ {print $2}' /proc/meminfo)
+    swap_used_kb=$((swap_total_kb - swap_free_kb))
+    echo "${avail_kb} ${swap_used_kb}"
+  register: swap_mem_check
+  changed_when: false
+  become: true
+  when:
+    - service_config_enable_swap | bool
+    - swap_file_stat.stat.exists
+    - service_config_swap_needs_recreate | bool
+    - service_config_swap_file in (active_swap_devices.stdout_lines | default([]))
+
+- name: Determine whether swapfile can be safely resized right now
+  ansible.builtin.set_fact:
+    service_config_swap_can_resize: >-
+      {{
+        (not swap_file_stat.stat.exists)
+        or (service_config_swap_file not in (active_swap_devices.stdout_lines | default([])))
+        or (
+          (swap_mem_check.stdout.split()[0] | int)
+          > ((swap_mem_check.stdout.split()[1] | int) + 524288)
+        )
+      }}
+  when:
+    - service_config_enable_swap | bool
+    - service_config_swap_needs_recreate | bool
+
+- name: Warn when active swap cannot be safely resized due to low available RAM
+  ansible.builtin.debug:
+    msg: >-
+      Skipping resize of {{ service_config_swap_file }} to {{ service_config_swap_size_gb }}G:
+      available RAM ({{ ((swap_mem_check.stdout.split()[0] | int) / 1024) | int }} MB) is not enough
+      to absorb currently used swap ({{ ((swap_mem_check.stdout.split()[1] | int) / 1024) | int }} MB) plus 512 MB headroom.
+      Stop heavy services temporarily and re-run to shrink the swapfile safely.
+  when:
+    - service_config_enable_swap | bool
+    - service_config_swap_needs_recreate | bool
+    - not (service_config_swap_can_resize | default(false) | bool)
+
+- name: Disable existing swap file before resizing
+  ansible.builtin.command:
+    cmd: "swapoff {{ service_config_swap_file }}"
+  become: true
+  when:
+    - service_config_enable_swap | bool
+    - swap_file_stat.stat.exists
+    - service_config_swap_needs_recreate | bool
+    - service_config_swap_can_resize | default(false) | bool
+    - service_config_swap_file in (active_swap_devices.stdout_lines | default([]))
+
+- name: Remove existing swap file before resizing
+  ansible.builtin.file:
+    path: "{{ service_config_swap_file }}"
+    state: absent
+  become: true
+  when:
+    - service_config_enable_swap | bool
+    - swap_file_stat.stat.exists
+    - service_config_swap_needs_recreate | bool
+    - service_config_swap_can_resize | default(false) | bool
+
+- name: Allocate swap file via fallocate
   ansible.builtin.command:
     cmd: "fallocate -l {{ service_config_swap_size_gb }}G {{ service_config_swap_file }}"
   become: true
   when:
     - service_config_enable_swap | bool
-    - not swap_file_stat.stat.exists
+    - service_config_swap_needs_recreate | bool
+    - service_config_swap_can_resize | default(false) | bool
 
 - name: Ensure secure permissions on swap file (0600)
   ansible.builtin.file:
@@ -32,15 +115,8 @@
   become: true
   when:
     - service_config_enable_swap | bool
-    - not swap_file_stat.stat.exists
-
-- name: Check active swap devices
-  ansible.builtin.command:
-    cmd: "swapon --show=NAME --noheadings"
-  register: active_swap_devices
-  changed_when: false
-  become: true
-  when: service_config_enable_swap | bool
+    - service_config_swap_needs_recreate | bool
+    - service_config_swap_can_resize | default(false) | bool
 
 - name: Enable swap file (swapon)
   ansible.builtin.command:
@@ -49,7 +125,8 @@
   failed_when: false
   when:
     - service_config_enable_swap | bool
-    - service_config_swap_file not in (active_swap_devices.stdout_lines | default([]))
+    - ((service_config_swap_needs_recreate | bool) and (service_config_swap_can_resize | default(false) | bool))
+      or (service_config_swap_file not in (active_swap_devices.stdout_lines | default([])))
 
 - name: Ensure swap file entry is permanent in /etc/fstab
   ansible.posix.mount:

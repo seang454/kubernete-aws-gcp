@@ -10,9 +10,13 @@ argocd_service_type: "NodePort"
 argocd_nodeport_http: 30080
 argocd_nodeport_https: 30443
 
+# Argo CD Agent Principal exposure (for remote/private cluster agents)
+argocd_agent_principal_service_type: "NodePort"
+argocd_agent_principal_nodeport: 30843
+
 # HTTPS & Nginx Reverse Proxy with Let's Encrypt SSL
 argocd_enable_https: true
-argocd_domain: "argocd-pro.seang.shop"
+argocd_domain: "argocd-production.seang.shop"
 certbot_email: "pengseangsim210@gmail.com"
 certbot_staging: false
 certbot_redirect_http_to_https: true

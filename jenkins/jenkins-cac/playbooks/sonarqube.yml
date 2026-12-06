@@ -2,5 +2,8 @@
 - name: Configure SonarQube server
   hosts: sonarqube
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - sonarqube

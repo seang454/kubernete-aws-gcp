@@ -21,11 +21,20 @@
     cmd: gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg /tmp/hashicorp-archive-keyring.asc
     creates: /usr/share/keyrings/hashicorp-archive-keyring.gpg
 
+- name: Remove temporary HashiCorp GPG key file
+  ansible.builtin.file:
+    path: /tmp/hashicorp-archive-keyring.asc
+    state: absent
+
 - name: Add HashiCorp APT repository
   ansible.builtin.copy:
     dest: /etc/apt/sources.list.d/hashicorp.list
     mode: "0644"
     content: "deb [arch={{ ansible_facts['architecture'] | regex_replace('x86_64','amd64') | regex_replace('aarch64','arm64') }} signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com {{ ansible_facts['distribution_release'] }} main\n"
+
+- name: Clean APT package cache before installing Vault
+  ansible.builtin.apt:
+    clean: true
 
 - name: Install Vault
   ansible.builtin.apt:
@@ -106,6 +115,13 @@
 - name: Flush handlers before requesting certificate
   ansible.builtin.meta: flush_handlers
 
+- name: Restore valid SSL certificate backup for Vault if available
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: restore.yml
+  vars:
+    cert_domain: "{{ vault_domain }}"
+
 - name: Check if Vault certificate already exists
   ansible.builtin.stat:
     path: "/etc/letsencrypt/live/{{ vault_domain }}/fullchain.pem"
@@ -154,8 +170,19 @@
     --non-interactive
     {{ '--redirect' if certbot_redirect_http_to_https else '' }}
     {{ '--staging' if certbot_staging else '' }}
+  register: vault_certbot_result
+  retries: 3
+  delay: 15
+  until: vault_certbot_result.rc == 0
   notify: Reload nginx
   when: vault_cert_needs_issuance | default(false) | bool
+
+- name: Back up valid SSL certificate for Vault to local machine
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: backup.yml
+  vars:
+    cert_domain: "{{ vault_domain }}"
 
 - name: Ensure Certbot auto-renewal timer is enabled
   ansible.builtin.systemd:

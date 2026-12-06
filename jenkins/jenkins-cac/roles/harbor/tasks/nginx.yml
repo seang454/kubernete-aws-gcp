@@ -49,6 +49,14 @@
 - name: Flush Nginx handler before requesting certificate
   ansible.builtin.meta: flush_handlers
 
+- name: Restore valid SSL certificate backup for Harbor if available
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: restore.yml
+  vars:
+    cert_domain: "{{ harbor_hostname }}"
+  when: harbor_enable_https | bool
+
 - name: Check if Harbor certificate already exists
   ansible.builtin.stat:
     path: "/etc/letsencrypt/live/{{ harbor_hostname }}/fullchain.pem"
@@ -102,6 +110,12 @@
     {{ '--redirect' if certbot_redirect_http_to_https | default(true) | bool else '' }}
     {{ '--staging' if certbot_staging | default(false) | bool else '' }}
   register: harbor_certbot_result
+  retries: 3
+  delay: 15
+  until: >-
+    harbor_certbot_result.rc == 0
+    or ('Certificate not yet due for renewal' in (harbor_certbot_result.stdout | default('')))
+    or ('too many certificates' in (harbor_certbot_result.stderr | default('')))
   changed_when: "'Certificate not yet due for renewal' not in harbor_certbot_result.stdout"
   failed_when:
     - harbor_certbot_result.rc != 0
@@ -122,6 +136,22 @@
     - harbor_certbot_result is defined
     - "'too many certificates' in (harbor_certbot_result.stderr | default(''))"
 
+- name: Verify SSL certificate exists for Harbor after certbot
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ harbor_hostname }}/fullchain.pem"
+  register: harbor_cert_after_certbot
+  when: harbor_enable_https | bool
+
+- name: Back up valid SSL certificate for Harbor to local machine
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: backup.yml
+  vars:
+    cert_domain: "{{ harbor_hostname }}"
+  when:
+    - harbor_enable_https | bool
+    - harbor_cert_after_certbot.stat.exists | default(false)
+
 - name: Deploy final Nginx HTTPS config for Harbor
   ansible.builtin.template:
     src: harbor_nginx_https.conf.j2
@@ -133,7 +163,7 @@
   notify: reload nginx
   when:
     - harbor_enable_https | bool
-    - harbor_cert_status.stat.exists | default(false)
+    - harbor_cert_after_certbot.stat.exists | default(false)
 
 - name: Verify Harbor certificate renewal works
   ansible.builtin.command: certbot renew --dry-run

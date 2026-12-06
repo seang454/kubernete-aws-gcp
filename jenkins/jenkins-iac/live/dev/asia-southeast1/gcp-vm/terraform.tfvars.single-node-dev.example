@@ -65,7 +65,7 @@ cloudflare_api_token  = ""
 
 cloudflare_dns_records = {
   jenkins = {
-    hostname = "jenkins-pro.seang.shop"
+    hostname = "jenkins-production.seang.shop"
     type     = "A"
     vm_index = 1
     proxied  = false
@@ -73,7 +73,7 @@ cloudflare_dns_records = {
   }
 
   harbor = {
-    hostname = "harbor-pro.seang.shop"
+    hostname = "harbor-production.seang.shop"
     type     = "A"
     vm_index = 1
     proxied  = false
@@ -81,7 +81,7 @@ cloudflare_dns_records = {
   }
 
   vault = {
-    hostname = "vault-pro.seang.shop"
+    hostname = "vault-production.seang.shop"
     type     = "A"
     vm_index = 1
     proxied  = false
@@ -89,7 +89,7 @@ cloudflare_dns_records = {
   }
 
   argocd = {
-    hostname = "argocd-pro.seang.shop"
+    hostname = "argocd-production.seang.shop"
     type     = "A"
     vm_index = 1
     proxied  = false

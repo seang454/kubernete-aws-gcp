@@ -159,6 +159,14 @@
 - name: Flush Nginx handlers before requesting certificate
   ansible.builtin.meta: flush_handlers
 
+- name: Restore valid SSL certificate backup for Jenkins if available
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: restore.yml
+  vars:
+    cert_domain: "{{ jenkins_domain }}"
+  when: jenkins_enable_https | bool
+
 - name: Check if SSL certificate already exists for Jenkins
   ansible.builtin.stat:
     path: "/etc/letsencrypt/live/{{ jenkins_domain }}/fullchain.pem"
@@ -214,6 +222,12 @@
       {{ '--staging' if certbot_staging else '' }}
   become: true
   register: certbot_result
+  retries: 3
+  delay: 15
+  until: >-
+    certbot_result.rc == 0
+    or ('Certificate not yet due for renewal' in (certbot_result.stdout | default('')))
+    or ('too many certificates' in (certbot_result.stderr | default('')))
   changed_when: "'Certificate not yet due for renewal' not in certbot_result.stdout"
   failed_when:
     - certbot_result.rc != 0
@@ -224,6 +238,32 @@
     - jenkins_enable_https | bool
     - jenkins_cert_needs_issuance | default(false) | bool
 
+- name: Warn if Let's Encrypt rate limit was reached for Jenkins
+  ansible.builtin.debug:
+    msg: >-
+      Let's Encrypt production rate limit reached for {{ jenkins_domain }}.
+      Keeping HTTP Nginx config active. Set 'certbot_staging: true' in group_vars/all.yml during dev testing.
+  when:
+    - jenkins_enable_https | bool
+    - certbot_result is defined
+    - "'too many certificates' in (certbot_result.stderr | default(''))"
+
+- name: Verify SSL certificate exists for Jenkins after certbot
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ jenkins_domain }}/fullchain.pem"
+  register: jenkins_cert_after_certbot
+  when: jenkins_enable_https | bool
+
+- name: Back up valid SSL certificate for Jenkins to local machine
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: backup.yml
+  vars:
+    cert_domain: "{{ jenkins_domain }}"
+  when:
+    - jenkins_enable_https | bool
+    - jenkins_cert_after_certbot.stat.exists | default(false)
+
 - name: Deploy final Nginx HTTPS config for Jenkins
   ansible.builtin.template:
     src: jenkins_nginx_https.conf.j2
@@ -231,7 +271,9 @@
     mode: "0644"
   become: true
   notify: Reload Nginx
-  when: jenkins_enable_https | bool
+  when:
+    - jenkins_enable_https | bool
+    - jenkins_cert_after_certbot.stat.exists | default(false)
 
 - name: Ensure Certbot auto-renewal timer is enabled
   ansible.builtin.systemd:

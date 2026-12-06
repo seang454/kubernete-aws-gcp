@@ -2,21 +2,24 @@
 # ==============================================================================
 # Lean Test Stack Playbook (Optimized for 1x 8 GB Machine / Dev Testing)
 #
-# Memory Footprint (~6.6 GB / 8.0 GB RAM + 16 GB Swap):
+# Memory Footprint (~6.6 GB / 8.0 GB RAM + Swap):
 #   - K3s Kubernetes Engine : ~0.8 GB (via roles/argocd)
 #   - Argo CD Central Hub   : ~1.0 GB (via roles/argocd)
 #   - Harbor Registry (OCI) : ~2.5 GB (via roles/harbor)
 #   - Vault Secret Manager  : ~0.3 GB (via roles/vault)
 #   - Jenkins CI Platform   : ~1.5 - 2.0 GB (via roles/jenkins with 1GB JVM heap)
 #   ------------------------------------------------------------------------
-#   Total Active Memory     : ~6.6 GB (Safe margin on 8GB machine with 16GB Swap)
+#   Total Active Memory     : ~6.6 GB (Safe margin on 8GB machine with Swap)
 #
 # Dropped for Lean Testing: SonarQube, Nexus, DefectDojo, Trivy
 # ==============================================================================
 
-- name: Bootstrap single-node environment with 16GB swap
+- name: Bootstrap single-node environment with swap
   hosts: all
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - venv_bootstrap
   tags: ["bootstrap", "swap", "lean"]
@@ -24,6 +27,9 @@
 - name: Configure Jenkins CI Platform
   hosts: jenkins
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - jenkins
   tags: ["jenkins", "lean"]
@@ -31,6 +37,9 @@
 - name: Configure Harbor Container Registry
   hosts: harbor
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - harbor
   tags: ["harbor", "lean"]
@@ -38,6 +47,9 @@
 - name: Configure Vault Secret Manager
   hosts: vault
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - vault
   tags: ["vault", "lean"]
@@ -45,6 +57,9 @@
 - name: Configure K3s Engine & Argo CD Hub
   hosts: argocd
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - argocd
   tags: ["argocd", "k3s", "lean"]

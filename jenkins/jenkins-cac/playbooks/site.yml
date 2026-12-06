@@ -2,6 +2,9 @@
 - name: Bootstrap shared service environment
   hosts: all
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - venv_bootstrap
   tags: ["bootstrap", "swap", "common", "lean"]
@@ -9,6 +12,9 @@
 - name: Configure SonarQube servers
   hosts: sonarqube
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - sonarqube
   tags: ["sonarqube", "heavy"]
@@ -16,6 +22,9 @@
 - name: Configure Harbor servers
   hosts: harbor
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - harbor
   tags: ["harbor", "lean"]
@@ -23,6 +32,9 @@
 - name: Configure Jenkins servers
   hosts: jenkins
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - jenkins
   tags: ["jenkins", "lean"]
@@ -30,6 +42,9 @@
 - name: Configure Nexus servers
   hosts: nexus
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - nexus
   tags: ["nexus", "heavy"]
@@ -37,6 +52,9 @@
 - name: Configure DefectDojo servers
   hosts: defectdojo
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - defectdojo
   tags: ["defectdojo", "heavy"]
@@ -44,6 +62,9 @@
 - name: Configure Trivy scanners
   hosts: trivy
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - trivy
   tags: ["trivy"]
@@ -51,6 +72,9 @@
 - name: Configure Vault servers
   hosts: vault
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - vault
   tags: ["vault", "lean"]
@@ -58,6 +82,9 @@
 - name: Configure Argo CD Hub servers
   hosts: argocd
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
   roles:
     - argocd
   tags: ["argocd", "k3s", "lean"]

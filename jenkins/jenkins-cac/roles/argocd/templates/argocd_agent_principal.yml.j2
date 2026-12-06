@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argocd-agent-principal
+  namespace: {{ argocd_namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: argocd-agent-principal
+rules:
+  - apiGroups: ["argoproj.io"]
+    resources: ["applications", "appprojects", "applicationsets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["secrets", "configmaps", "namespaces", "events"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: argocd-agent-principal
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: argocd-agent-principal
+subjects:
+  - kind: ServiceAccount
+    name: argocd-agent-principal
+    namespace: {{ argocd_namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-agent-principal
+  namespace: {{ argocd_namespace }}
+  labels:
+    app.kubernetes.io/name: argocd-agent-principal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: argocd-agent-principal
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: argocd-agent-principal
+    spec:
+      serviceAccountName: argocd-agent-principal
+      containers:
+        - name: argocd-agent-principal
+          image: {{ argocd_agent_principal_image }}
+          args:
+            - principal
+            - --listen-host={{ argocd_agent_principal_listen_host }}
+            - --listen-port={{ argocd_agent_principal_listen_port }}
+            - --namespace={{ argocd_namespace }}
+            - --allowed-namespaces={{ argocd_agent_principal_allowed_namespaces }}
+{% if argocd_agent_principal_auth | length > 0 %}
+            - --auth={{ argocd_agent_principal_auth }}
+{% endif %}
+{% if argocd_agent_principal_insecure_tls_generate | bool %}
+            - --insecure-tls-generate
+{% endif %}
+            - --log-level={{ argocd_agent_principal_log_level }}
+          ports:
+            - name: grpc
+              containerPort: {{ argocd_agent_principal_listen_port }}
+            - name: resource-proxy
+              containerPort: {{ argocd_agent_principal_resource_proxy_port }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: argocd-agent-principal
+  namespace: {{ argocd_namespace }}
+spec:
+  type: {{ argocd_agent_principal_service_type }}
+  selector:
+    app.kubernetes.io/name: argocd-agent-principal
+  ports:
+    - name: grpc
+      port: {{ argocd_agent_principal_listen_port }}
+      targetPort: {{ argocd_agent_principal_listen_port }}
+{% if argocd_agent_principal_service_type == 'NodePort' %}
+      nodePort: {{ argocd_agent_principal_nodeport }}
+{% endif %}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: argocd-agent-resource-proxy
+  namespace: {{ argocd_namespace }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: argocd-agent-principal
+  ports:
+    - name: resource-proxy
+      port: {{ argocd_agent_principal_resource_proxy_port }}
+      targetPort: {{ argocd_agent_principal_resource_proxy_port }}
