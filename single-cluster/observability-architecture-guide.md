@@ -222,6 +222,7 @@ flowchart TD
 
     subgraph CentralPlatform["🏢 DEDICATED CENTRAL OBSERVABILITY PLATFORM (HA & Distributed)"]
         subgraph ThanosStack["🔥 Thanos Global Metrics Engine"]
+            centralProm["🔥 Central Prometheus + Thanos Sidecar<br><i>(Receives remote_write /api/v1/write & scrapes Central)</i>"]
             thanosQ["Thanos Querier<br><i>(Global PromQL Deduplication & Query Engine)</i>"]
             thanosStore["Thanos Store Gateway<br><i>(Queries Historical S3 Data)</i>"]
             thanosComp["Thanos Compactor<br><i>(Downsamples: Raw ➔ 5m ➔ 1h)</i>"]
@@ -242,11 +243,14 @@ flowchart TD
         alerts["Global Alertmanager HA<br><i>(Slack / PagerDuty / OpsGenie)</i>"]
     end
 
-    %% Metrics Flow (Thanos Sidecar -> S3 & Querier)
+    %% Metrics Flow (Thanos Sidecar gRPC :30901 OR remote_write -> Central Prometheus -> S3 & Querier)
     thanosSidecar1 -->|Uploads 2h TSDB Blocks| s3Metrics
     thanosSidecar2 -->|Uploads 2h TSDB Blocks| s3Metrics
-    thanosSidecar1 -.->|gRPC Live Queries <2h| thanosQ
-    thanosSidecar2 -.->|gRPC Live Queries <2h| thanosQ
+    thanosSidecar1 -.->|gRPC Live Queries :30901 <2h| thanosQ
+    thanosSidecar2 -.->|gRPC Live Queries :30901 <2h| thanosQ
+    kps2 -->|Optional: remote_write /api/v1/write (NAT/KCloud)| centralProm
+    centralProm -->|Uploads 2h TSDB Blocks| s3Metrics
+    centralProm -.->|gRPC Live Queries <2h| thanosQ
     s3Metrics --> thanosStore
     s3Metrics <--> thanosComp
     thanosStore --> thanosQ
@@ -271,6 +275,10 @@ flowchart TD
     distOS --> osDash
     thanosQ --> alerts
 ```
+
+> **Dual-Mode Spoke Metrics & `dev` / `prod` Profiles:**
+> - **Central Prometheus + Thanos Sidecar** sits inside the **Thanos Global Metrics Engine** so the Central cluster supports **both** spoke modes at once: **`thanos_sidecar`** (Pull via gRPC `:30901` for open-firewall VMs/VPCs) and **`remote_write`** (Push via HTTPS `/api/v1/write` for NAT/KCloud clusters).
+> - **Deployment Sizing (`dev` vs. `prod`):** Controlled via `vars/dev.yml` (default for `4 × 2 vCPU / 8 GB` VMs) and `vars/prod.yml` (`-e observability_mode=prod` for multi-replica HA). See [`OBSERVABILITY_MODES.md`](./OBSERVABILITY_MODES.md) for run commands and exact code snippets.
 
 ---
 
