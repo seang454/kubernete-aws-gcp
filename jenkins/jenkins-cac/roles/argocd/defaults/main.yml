@@ -8,7 +8,7 @@ k3s_extra_args: "--disable traefik --disable local-storage --write-kubeconfig-mo
 k3s_kubeconfig_path: "/etc/rancher/k3s/k3s.yaml"
 
 # Argo CD Kubernetes resources
-argocd_version: "v2.12.6"
+argocd_version: "v3.6.7"
 argocd_namespace: "argocd"
 argocd_manifest_url: "https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_version }}/manifests/install.yaml"
 argocd_insecure: true  # Runs argocd-server with --insecure flag (ideal behind reverse proxy or internal network)
@@ -36,7 +36,7 @@ argocd_agent_principal_nodeport: 30843  # Used when argocd_agent_principal_servi
 
 # Argo CD CLI installation
 argocd_cli_install: true
-argocd_cli_version: "v2.12.6"
+argocd_cli_version: "v3.6.7"
 argocd_cli_install_dir: "/usr/local/bin"
 
 # Jenkins user integration (copies ~/.kube/config to /var/lib/jenkins/.kube if Jenkins exists)

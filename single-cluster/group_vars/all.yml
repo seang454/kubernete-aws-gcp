@@ -8,10 +8,6 @@
 # 1. CLUSTER & NAMESPACE SETTINGS
 # ------------------------------------------------------------------------------
 env_environment: "production"
-# Observability Deployment Profile:
-#   "dev"  = Single-node / low-memory limits (fits 4x 2vCPU / 8GB RAM clusters)
-#   "prod" = Multi-replica HA + higher memory/CPU limits (requires 16-32GB+ nodes)
-observability_mode: "dev"
 kubeconfig_path: "/home/seang/.kube/config"
 
 k8s_monitoring_namespace: "monitoring"
@@ -150,10 +146,10 @@ loki_storage:
 loki_resources:
   requests:
     cpu: "50m"
-    memory: "{{ '192Mi' if observability_mode == 'dev' else '512Mi' }}"
+    memory: "192Mi"
   limits:
-    cpu: "{{ '400m' if observability_mode == 'dev' else '1000m' }}"
-    memory: "{{ '512Mi' if observability_mode == 'dev' else '2Gi' }}"
+    cpu: "400m"
+    memory: "512Mi"
 
 # ------------------------------------------------------------------------------
 # 7. ROLE: JAEGER TRACING (`roles/jaeger`)
@@ -180,7 +176,7 @@ jaeger_resources:
 # ------------------------------------------------------------------------------
 pyroscope_service_name: "pyroscope"
 pyroscope_image: "grafana/pyroscope:2.3.1"
-pyroscope_replicas: "{{ 1 if observability_mode == 'dev' else 2 }}"
+pyroscope_replicas: 1
 pyroscope_port: 4040
 # Uncomment to pin to a specific node; left unset so scheduler balances across nodes
 # pyroscope_node_selector:
@@ -188,10 +184,10 @@ pyroscope_port: 4040
 pyroscope_resources:
   requests:
     cpu: "10m"
-    memory: "{{ '128Mi' if observability_mode == 'dev' else '256Mi' }}"
+    memory: "128Mi"
   limits:
-    cpu: "{{ '300m' if observability_mode == 'dev' else '1000m' }}"
-    memory: "{{ '384Mi' if observability_mode == 'dev' else '1Gi' }}"
+    cpu: "300m"
+    memory: "384Mi"
 pyroscope_storage:
   enabled: true
   storage_class: "{{ default_storage_class }}"
@@ -202,7 +198,7 @@ pyroscope_storage:
 # ------------------------------------------------------------------------------
 tempo_service_name: "tempo"
 tempo_image: "grafana/tempo:2.6.1"
-tempo_replicas: "{{ 1 if observability_mode == 'dev' else 2 }}"
+tempo_replicas: 1
 tempo_http_port: 3200
 tempo_otlp_grpc_port: 4317
 tempo_otlp_http_port: 4318
@@ -214,10 +210,10 @@ tempo_retention: "24h"
 tempo_resources:
   requests:
     cpu: "50m"
-    memory: "{{ '192Mi' if observability_mode == 'dev' else '512Mi' }}"
+    memory: "192Mi"
   limits:
-    cpu: "{{ '400m' if observability_mode == 'dev' else '1000m' }}"
-    memory: "{{ '640Mi' if observability_mode == 'dev' else '2Gi' }}"
+    cpu: "400m"
+    memory: "640Mi"
 tempo_storage:
   enabled: true
   storage_class: "{{ default_storage_class }}"
@@ -258,14 +254,12 @@ otel_resources:
 # ------------------------------------------------------------------------------
 opensearch_cluster_name: "opensearch-cluster"
 opensearch_service_name: "opensearch"
-opensearch_replicas: "{{ 1 if observability_mode == 'dev' else 3 }}"
-opensearch_heap_size: "{{ '512m' if observability_mode == 'dev' else '2g' }}"     # Keeps JVM memory low in dev to prevent node OOM
+opensearch_replicas: 1
+opensearch_heap_size: "512m"     # Keeps JVM memory low to prevent node OOM
 opensearch_port: 9200
 opensearch_dashboards_port: 5601
 enable_opensearch_dashboards: true
-opensearch_dashboards_replicas: "{{ 1 if observability_mode == 'dev' else 2 }}"
-# Diagram Log Split: send all logs to Loki, and filter OpenSearch to audit/error/security logs when true
-otel_opensearch_filter_errors_only: false
+opensearch_dashboards_replicas: 1
 
 opensearch_storage:
   storage_class:
@@ -276,10 +270,10 @@ opensearch_storage:
 opensearch_resources:
   requests:
     cpu: "150m"
-    memory: "{{ '600Mi' if observability_mode == 'dev' else '2Gi' }}"
+    memory: "600Mi"
   limits:
-    cpu: "{{ '600m' if observability_mode == 'dev' else '2000m' }}"
-    memory: "{{ '1536Mi' if observability_mode == 'dev' else '4Gi' }}"
+    cpu: "600m"
+    memory: "896Mi"
 
 opensearch_dashboards_resources:
   requests:

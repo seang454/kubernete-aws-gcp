@@ -2,8 +2,8 @@
 # Argo CD configuration variables
 
 argocd_install_k3s: true
-argocd_version: "v2.12.6"
-argocd_cli_version: "v2.12.6"
+argocd_version: "v3.6.7"
+argocd_cli_version: "v3.6.7"
 
 # Service configuration
 argocd_service_type: "NodePort"

@@ -197,10 +197,10 @@
 
 - name: Apply Argo CD manifest
   ansible.builtin.command:
-    cmd: "kubectl apply -n {{ argocd_namespace }} -f /tmp/argocd-install-{{ argocd_version }}.yaml"
+    cmd: "kubectl apply --server-side --force-conflicts -n {{ argocd_namespace }} -f /tmp/argocd-install-{{ argocd_version }}.yaml"
   become: true
   register: argocd_apply
-  changed_when: "'configured' in argocd_apply.stdout or 'created' in argocd_apply.stdout"
+  changed_when: "'configured' in argocd_apply.stdout or 'created' in argocd_apply.stdout or 'serverside-applied' in argocd_apply.stdout"
 
 - name: Enable apiKey capability for Argo CD admin account
   ansible.builtin.command:
@@ -433,13 +433,24 @@
     argocd_cli_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts['architecture']] | default('amd64') }}"
   when: argocd_cli_install | bool
 
+- name: Check installed Argo CD CLI version
+  ansible.builtin.command:
+    cmd: "{{ argocd_cli_install_dir }}/argocd version --client"
+  register: argocd_cli_installed_version
+  changed_when: false
+  failed_when: false
+  when: argocd_cli_install | bool
+
 - name: Download Argo CD CLI binary
   ansible.builtin.get_url:
     url: "https://github.com/argoproj/argo-cd/releases/download/{{ argocd_cli_version }}/argocd-linux-{{ argocd_cli_arch }}"
     dest: "{{ argocd_cli_install_dir }}/argocd"
     mode: "0755"
+    force: true
   become: true
-  when: argocd_cli_install | bool
+  when:
+    - argocd_cli_install | bool
+    - argocd_cli_installed_version.rc != 0 or argocd_cli_version not in (argocd_cli_installed_version.stdout | default(''))
 
 # ---- Step 6: Nginx & SSL Reverse Proxy (Optional) ----
 - name: Install Nginx and Certbot packages
