@@ -1,0 +1,58 @@
+---
+# ==============================================================================
+# Development / Small Cluster Profile (fits 4 x 2 vCPU / 8 GB RAM VMs)
+# Loaded automatically by site.yml when observability_mode == "dev" (default)
+# ==============================================================================
+
+# Loki
+loki_resources:
+  requests:
+    cpu: "50m"
+    memory: "192Mi"
+  limits:
+    cpu: "400m"
+    memory: "512Mi"
+
+# Pyroscope
+pyroscope_replicas: 1
+pyroscope_resources:
+  requests:
+    cpu: "10m"
+    memory: "128Mi"
+  limits:
+    cpu: "300m"
+    memory: "384Mi"
+
+# Tempo
+tempo_replicas: 1
+tempo_resources:
+  requests:
+    cpu: "50m"
+    memory: "192Mi"
+  limits:
+    cpu: "400m"
+    memory: "640Mi"
+
+# OpenSearch & Dashboards
+opensearch_replicas: 1
+opensearch_heap_size: "512m"
+opensearch_dashboards_replicas: 1
+otel_opensearch_filter_errors_only: true
+opensearch_resources:
+  requests:
+    cpu: "150m"
+    memory: "600Mi"
+  limits:
+    cpu: "600m"
+    memory: "1536Mi"
+
+# Thanos Querier & Store Gateway
+thanos_querier_replicas: 1
+thanos_store_replicas: 1
+thanos_resources:
+  requests:
+    cpu: "25m"
+    memory: "96Mi"
+  limits:
+    cpu: "300m"
+    memory: "256Mi"

@@ -22,7 +22,7 @@ metadata:
   labels:
     app.kubernetes.io/name: thanos-store-gateway
 spec:
-  replicas: {{ 1 if observability_mode | default('dev') == 'dev' else 2 }}
+  replicas: {{ thanos_store_replicas | default(1) }}
   selector:
     matchLabels:
       app.kubernetes.io/name: thanos-store-gateway
@@ -51,11 +51,11 @@ spec:
               mountPath: /var/thanos/store
           resources:
             requests:
-              cpu: "25m"
-              memory: "{{ '96Mi' if observability_mode | default('dev') == 'dev' else '256Mi' }}"
+              cpu: "{{ thanos_resources.requests.cpu | default('25m') }}"
+              memory: "{{ thanos_resources.requests.memory | default('96Mi') }}"
             limits:
-              cpu: "{{ '200m' if observability_mode | default('dev') == 'dev' else '500m' }}"
-              memory: "{{ '256Mi' if observability_mode | default('dev') == 'dev' else '1Gi' }}"
+              cpu: "{{ thanos_resources.limits.cpu | default('300m') }}"
+              memory: "{{ thanos_resources.limits.memory | default('256Mi') }}"
       volumes:
         - name: objstore-config
           secret:
@@ -140,7 +140,7 @@ metadata:
   labels:
     app.kubernetes.io/name: thanos-querier
 spec:
-  replicas: {{ 1 if observability_mode | default('dev') == 'dev' else 2 }}
+  replicas: {{ thanos_querier_replicas | default(1) }}
   selector:
     matchLabels:
       app.kubernetes.io/name: thanos-querier
@@ -170,11 +170,11 @@ spec:
               readOnly: true
           resources:
             requests:
-              cpu: "25m"
-              memory: "{{ '96Mi' if observability_mode | default('dev') == 'dev' else '256Mi' }}"
+              cpu: "{{ thanos_resources.requests.cpu | default('25m') }}"
+              memory: "{{ thanos_resources.requests.memory | default('96Mi') }}"
             limits:
-              cpu: "{{ '300m' if observability_mode | default('dev') == 'dev' else '1000m' }}"
-              memory: "{{ '256Mi' if observability_mode | default('dev') == 'dev' else '1Gi' }}"
+              cpu: "{{ thanos_resources.limits.cpu | default('300m') }}"
+              memory: "{{ thanos_resources.limits.memory | default('256Mi') }}"
       volumes:
         - name: sd-config
           configMap:

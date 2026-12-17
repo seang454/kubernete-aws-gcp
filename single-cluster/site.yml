@@ -28,6 +28,8 @@
 - name: Deploy Kubernetes Observability Stack
   hosts: k8s_control_plane[0]
   become: false
+  vars_files:
+    - "vars/{{ observability_mode | default('dev') }}.yml"
   pre_tasks:
     - name: Install Python dependencies for Kubernetes Ansible modules via APT
       ansible.builtin.apt:

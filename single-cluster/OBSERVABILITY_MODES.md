@@ -25,6 +25,10 @@ This guide explains how to run the multi-cluster observability stack in **`dev`*
 
 ## 2. `dev` vs `prod` Mode Comparison
 
+All mode-specific replicas, JVM heap, and CPU/RAM limits are stored in two separate files so you can edit them easily:
+- **`dev` profile:** `single-cluster/vars/dev.yml` (loaded by default)
+- **`prod` profile:** `single-cluster/vars/prod.yml` (loaded when `-e observability_mode=prod` is passed)
+
 | Component | `observability_mode: "dev"` (Default) | `observability_mode: "prod"` |
 | :--- | :--- | :--- |
 | **Target Hardware** | `4 × (2 vCPU / 8 GB RAM)` | `16–32+ GB RAM` per node |

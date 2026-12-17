@@ -1,0 +1,58 @@
+---
+# ==============================================================================
+# Production HA Profile (requires 16-32+ GB RAM per node)
+# Loaded by site.yml when passing: -e observability_mode=prod
+# ==============================================================================
+
+# Loki
+loki_resources:
+  requests:
+    cpu: "200m"
+    memory: "512Mi"
+  limits:
+    cpu: "1000m"
+    memory: "2Gi"
+
+# Pyroscope
+pyroscope_replicas: 2
+pyroscope_resources:
+  requests:
+    cpu: "100m"
+    memory: "256Mi"
+  limits:
+    cpu: "1000m"
+    memory: "1Gi"
+
+# Tempo
+tempo_replicas: 2
+tempo_resources:
+  requests:
+    cpu: "200m"
+    memory: "512Mi"
+  limits:
+    cpu: "1000m"
+    memory: "2Gi"
+
+# OpenSearch & Dashboards
+opensearch_replicas: 3
+opensearch_heap_size: "2g"
+opensearch_dashboards_replicas: 2
+otel_opensearch_filter_errors_only: true
+opensearch_resources:
+  requests:
+    cpu: "500m"
+    memory: "2Gi"
+  limits:
+    cpu: "2000m"
+    memory: "4Gi"
+
+# Thanos Querier & Store Gateway
+thanos_querier_replicas: 2
+thanos_store_replicas: 2
+thanos_resources:
+  requests:
+    cpu: "100m"
+    memory: "256Mi"
+  limits:
+    cpu: "1000m"
+    memory: "1Gi"
