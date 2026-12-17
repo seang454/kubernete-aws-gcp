@@ -210,6 +210,30 @@
     - enable_minio_s3_route | default(true)
     - enable_minio | default(true)
 
+- name: Generate Traefik BasicAuth htpasswd entry for OTLP/Loki ingestion
+  ansible.builtin.command: >
+    python3 -c 'import base64, hashlib, sys; print(sys.argv[1] + ":{SHA}" + base64.b64encode(hashlib.sha1(sys.argv[2].encode()).digest()).decode())'
+    "{{ otlp_auth_user | default('a8s-telemetry') }}"
+    "{{ otlp_auth_password }}"
+  register: otlp_htpasswd_result
+  changed_when: false
+  no_log: true
+  when:
+    - enable_otlp_ingest_route | default(true)
+    - enable_opentelemetry | default(false)
+    - otlp_auth_enabled | default(false)
+
+- name: Deploy Traefik BasicAuth Secret and Middleware for OTLP/Loki Ingestion
+  kubernetes.core.k8s:
+    definition: "{{ item }}"
+    state: present
+  loop: "{{ lookup('template', 'otlp-basic-auth.yaml.j2') | from_yaml_all | list }}"
+  no_log: true
+  when:
+    - enable_otlp_ingest_route | default(true)
+    - enable_opentelemetry | default(false)
+    - otlp_auth_enabled | default(false)
+
 - name: Deploy Gateway API HTTPRoute for Cross-Cluster OTLP/Loki Ingestion
   kubernetes.core.k8s:
     definition: "{{ lookup('template', 'otlp-ingest-httproute.yaml.j2') | from_yaml }}"

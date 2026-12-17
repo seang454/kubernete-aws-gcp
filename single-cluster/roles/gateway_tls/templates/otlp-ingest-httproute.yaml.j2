@@ -16,6 +16,14 @@ spec:
         - path:
             type: PathPrefix
             value: /loki/api/v1/push
+{% if otlp_auth_enabled | default(false) %}
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: otlp-basic-auth
+{% endif %}
       backendRefs:
         - name: otel-collector
           port: 3100
@@ -23,6 +31,14 @@ spec:
         - path:
             type: PathPrefix
             value: /
+{% if otlp_auth_enabled | default(false) %}
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: otlp-basic-auth
+{% endif %}
       backendRefs:
         - name: otel-collector
           port: 4318
