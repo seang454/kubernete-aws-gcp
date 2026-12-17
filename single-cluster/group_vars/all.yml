@@ -8,6 +8,8 @@
 # 1. CLUSTER & NAMESPACE SETTINGS
 # ------------------------------------------------------------------------------
 env_environment: "production"
+# Observability Deployment Profile ("dev" -> vars/dev.yml | "prod" -> vars/prod.yml)
+observability_mode: "dev"
 kubeconfig_path: "/home/seang/.kube/config"
 
 k8s_monitoring_namespace: "monitoring"
