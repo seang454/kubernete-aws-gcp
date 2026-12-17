@@ -80,7 +80,7 @@ Configured in `a8s-platform/config-repo/a8s-cluster/a8s-cluster.yml` (or via env
 | Variable | Default | Options / Purpose |
 | :--- | :--- | :--- |
 | `OBSERVABILITY_MODE` | `dev` | `dev` or `prod` |
-| `SPOKE_METRICS_MODE` | `remote_write` | `remote_write` (outbound HTTPS) or `thanos_sidecar` (exposes `NodePort 30901` / gRPC `10901`) |
+| `SPOKE_METRICS_MODE` | `thanos_sidecar` | `thanos_sidecar` (exposes `NodePort 30901` / gRPC `10901`) or `remote_write` (outbound HTTPS fallback) |
 | `THANOS_GRPC_PORT` | `10901` | gRPC port for `prometheus-thanos-grpc` when `thanos_sidecar` is enabled |
 
 After changing any of these, restart `a8s-cluster` (and commit/push `a8s-cluster.yml` if `a8s-config-server` reads from GitHub).
