@@ -248,7 +248,7 @@ flowchart TD
     thanosSidecar2 -->|Uploads 2h TSDB Blocks| s3Metrics
     thanosSidecar1 -.->|gRPC Live Queries :30901 <2h| thanosQ
     thanosSidecar2 -.->|gRPC Live Queries :30901 <2h| thanosQ
-    kps2 -->|Optional: remote_write /api/v1/write (NAT/KCloud)| centralProm
+    kps2 -->|"Optional: remote_write /api/v1/write (NAT/KCloud)"| centralProm
     centralProm -->|Uploads 2h TSDB Blocks| s3Metrics
     centralProm -.->|gRPC Live Queries <2h| thanosQ
     s3Metrics --> thanosStore
