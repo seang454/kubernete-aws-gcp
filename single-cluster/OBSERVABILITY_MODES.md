@@ -39,20 +39,33 @@ This guide explains how to run the multi-cluster observability stack in **`dev`*
 
 ## 3. Running the Central Cluster (`single-cluster`)
 
-### Run in `dev` mode (Default)
+### A. Brand-New Cluster (Full Install from Scratch)
+
+**`dev` mode (default — for `4 × 2 vCPU / 8 GB RAM` VMs):**
+```bash
+cd single-cluster
+ansible-playbook -i inventory.ini site.yml
+```
+
+**`prod` mode (for larger `16–32+ GB RAM` HA nodes):**
+```bash
+cd single-cluster
+ansible-playbook -i inventory.ini site.yml -e observability_mode=prod
+```
+
+### B. Existing Cluster (Update Only Observability Stack)
+
+**`dev` mode:**
 ```bash
 cd single-cluster
 ansible-playbook -i inventory.ini site.yml --tags prometheus_stack,opentelemetry,loki_stack,tempo,pyroscope,opensearch
 ```
 
-### Run in `prod` mode
-Pass `-e observability_mode=prod` on the command line (or set `observability_mode: "prod"` in `group_vars/all.yml`):
+**`prod` mode:**
 ```bash
 cd single-cluster
 ansible-playbook -i inventory.ini site.yml -e observability_mode=prod --tags prometheus_stack,opentelemetry,loki_stack,tempo,pyroscope,opensearch
 ```
-
-*(To run the full stack from scratch, omit `--tags ...`.)*
 
 ---
 
