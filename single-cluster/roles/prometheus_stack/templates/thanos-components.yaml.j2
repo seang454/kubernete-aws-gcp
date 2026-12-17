@@ -157,8 +157,8 @@ spec:
             - --http-address=0.0.0.0:10902
             - --grpc-address=0.0.0.0:10901
             - --query.replica-label=prometheus_replica
-            - --endpoint=thanos-store-gateway.{{ k8s_monitoring_namespace }}.svc.{{ k8s_cluster_domain }}:10901
-            - --endpoint.sd-files=/etc/thanos/sd/endpoints.json
+            - --store=thanos-store-gateway.{{ k8s_monitoring_namespace }}.svc.{{ k8s_cluster_domain }}:10901
+            - --store.sd-files=/etc/thanos/sd/endpoints.json
           ports:
             - name: http
               containerPort: 10902
