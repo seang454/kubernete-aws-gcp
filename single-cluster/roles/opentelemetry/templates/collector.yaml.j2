@@ -31,6 +31,13 @@ data:
           - action: insert
             key: loki.attribute.labels
             value: cluster_name, cluster_id, namespace, pod, container, log_stream, app, level
+{% if otel_opensearch_filter_errors_only | default(false) %}
+      filter/opensearch_audit:
+        error_mode: ignore
+        logs:
+          log_record:
+            - 'not (IsMatch(body, "(?i)(error|exception|fatal|panic|denied|unauthorized|forbidden|audit|security)") or attributes["log_stream"] == "audit" or severity_number >= 17)'
+{% endif %}
       batch:
         send_batch_size: 1000
         timeout: 10s
@@ -214,6 +221,13 @@ data:
           - action: insert
             key: loki.attribute.labels
             value: cluster_name, cluster_id, namespace, pod, container, log_stream, app, level
+{% if otel_opensearch_filter_errors_only | default(false) %}
+      filter/opensearch_audit:
+        error_mode: ignore
+        logs:
+          log_record:
+            - 'not (IsMatch(body, "(?i)(error|exception|fatal|panic|denied|unauthorized|forbidden|audit|security)") or attributes["log_stream"] == "audit" or severity_number >= 17)'
+{% endif %}
       batch:
         send_batch_size: 1000
         timeout: 10s
@@ -246,10 +260,25 @@ data:
 
     service:
       pipelines:
+{% if otel_opensearch_filter_errors_only | default(false) %}
+{% if enable_loki_stack | default(true) %}
+        logs/loki:
+          receivers: [kafka/logs]
+          processors: [memory_limiter, attributes/loki_labels, batch]
+          exporters: [loki]
+{% endif %}
+{% if enable_opensearch | default(true) %}
+        logs/opensearch:
+          receivers: [kafka/logs]
+          processors: [memory_limiter, filter/opensearch_audit, batch]
+          exporters: [opensearch]
+{% endif %}
+{% else %}
         logs:
           receivers: [kafka/logs]
           processors: [memory_limiter, attributes/loki_labels, batch]
           exporters: [{% if enable_loki_stack | default(true) %}loki{% endif %}{% if (enable_loki_stack | default(true)) and (enable_opensearch | default(true)) %}, {% endif %}{% if enable_opensearch | default(true) %}opensearch{% endif %}]
+{% endif %}
         traces:
           receivers: [kafka/traces]
           processors: [memory_limiter, batch]
