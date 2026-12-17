@@ -273,7 +273,7 @@ opensearch_resources:
     memory: "600Mi"
   limits:
     cpu: "600m"
-    memory: "896Mi"
+    memory: "1536Mi"
 
 opensearch_dashboards_resources:
   requests:
