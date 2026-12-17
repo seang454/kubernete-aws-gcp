@@ -339,7 +339,8 @@
         "{{ opensearch_domain | default('opensearch.' + (base_domain | default('seang.shop'))) }}",
         "{{ jaeger_domain | default('jaeger.' + (base_domain | default('seang.shop'))) }}",
         "{{ minio_domain | default('minio.' + (base_domain | default('seang.shop'))) }}",
-        "{{ minio_s3_domain | default('s3.' + (base_domain | default('seang.shop'))) }}"
+        "{{ minio_s3_domain | default('s3.' + (base_domain | default('seang.shop'))) }}",
+        "{{ otlp_ingest_domain | default('otlp.' + (base_domain | default('seang.shop'))) }}"
     ]
 
     for host in targets:
