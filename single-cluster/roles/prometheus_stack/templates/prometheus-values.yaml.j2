@@ -29,6 +29,7 @@ prometheus:
         cpu: "{{ prometheus_resources.limits.cpu | default('500m') }}"
         memory: "{{ prometheus_resources.limits.memory | default('1Gi') }}"
     enableAdminAPI: true
+    enableRemoteWriteReceiver: true
     externalLabels:
       cluster: "{{ k8s_cluster_name | default('cluster-01') }}"
 {% if enable_thanos_sidecar | default(false) %}

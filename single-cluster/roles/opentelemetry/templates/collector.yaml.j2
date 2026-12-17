@@ -26,6 +26,11 @@ data:
         check_interval: 1s
         limit_percentage: 75
         spike_limit_percentage: 20
+      attributes/loki_labels:
+        actions:
+          - action: insert
+            key: loki.attribute.labels
+            value: cluster_name, cluster_id, namespace, pod, container, log_stream, app, level
       batch:
         send_batch_size: 1000
         timeout: 10s
@@ -204,6 +209,11 @@ data:
         check_interval: 1s
         limit_percentage: 75
         spike_limit_percentage: 20
+      attributes/loki_labels:
+        actions:
+          - action: insert
+            key: loki.attribute.labels
+            value: cluster_name, cluster_id, namespace, pod, container, log_stream, app, level
       batch:
         send_batch_size: 1000
         timeout: 10s
@@ -238,7 +248,7 @@ data:
       pipelines:
         logs:
           receivers: [kafka/logs]
-          processors: [memory_limiter, batch]
+          processors: [memory_limiter, attributes/loki_labels, batch]
           exporters: [{% if enable_loki_stack | default(true) %}loki{% endif %}{% if (enable_loki_stack | default(true)) and (enable_opensearch | default(true)) %}, {% endif %}{% if enable_opensearch | default(true) %}opensearch{% endif %}]
         traces:
           receivers: [kafka/traces]

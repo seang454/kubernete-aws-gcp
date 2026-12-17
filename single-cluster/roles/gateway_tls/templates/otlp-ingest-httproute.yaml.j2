@@ -30,6 +30,41 @@ spec:
     - matches:
         - path:
             type: PathPrefix
+            value: /api/v1/write
+{% if otlp_auth_enabled | default(false) %}
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: otlp-basic-auth
+{% endif %}
+      backendRefs:
+        - name: {{ prometheus_backend_service | default('prometheus-kube-prometheus-prometheus') }}
+          port: {{ prometheus_backend_port | default(9090) }}
+{% if enable_pyroscope | default(true) %}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /push.v1.PusherService
+        - path:
+            type: PathPrefix
+            value: /ingest
+{% if otlp_auth_enabled | default(false) %}
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: otlp-basic-auth
+{% endif %}
+      backendRefs:
+        - name: {{ pyroscope_service_name | default('pyroscope') }}
+          port: {{ pyroscope_port | default(4040) }}
+{% endif %}
+    - matches:
+        - path:
+            type: PathPrefix
             value: /
 {% if otlp_auth_enabled | default(false) %}
       filters:
