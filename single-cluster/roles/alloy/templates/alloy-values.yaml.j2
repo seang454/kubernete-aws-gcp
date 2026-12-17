@@ -72,7 +72,11 @@ alloy:
 
       loki.write "loki_backend" {
         endpoint {
+{% if (enable_kafka_pipeline | default(false)) and (enable_opentelemetry | default(false)) and (enable_kafka | default(false)) %}
+          url = "http://otel-collector.{{ k8s_monitoring_namespace }}.svc.{{ k8s_cluster_domain }}:3100/loki/api/v1/push"
+{% else %}
           url = "{{ loki_push_url }}"
+{% endif %}
         }
       }
 
@@ -86,15 +90,32 @@ alloy:
         }
         output {
           traces = [
+{% if (enable_kafka_pipeline | default(false)) and (enable_opentelemetry | default(false)) and (enable_kafka | default(false)) %}
+            otelcol.exporter.otlp.kafka_gateway.input,
+{% else %}
+{% if enable_jaeger | default(true) %}
             otelcol.exporter.otlp.jaeger_backend.input,
+{% endif %}
 {% if enable_tempo | default(true) %}
             otelcol.exporter.otlp.tempo_backend.input,
+{% endif %}
 {% endif %}
           ]
         }
       }
 
-      // 3. EXPORT TRACES TO JAEGER / TEMPO
+      // 3. EXPORT TRACES TO KAFKA GATEWAY OR DIRECT BACKENDS
+{% if (enable_kafka_pipeline | default(false)) and (enable_opentelemetry | default(false)) and (enable_kafka | default(false)) %}
+      otelcol.exporter.otlp "kafka_gateway" {
+        client {
+          endpoint = "otel-collector.{{ k8s_monitoring_namespace }}.svc.{{ k8s_cluster_domain }}:4317"
+          tls {
+            insecure = true
+          }
+        }
+      }
+{% else %}
+{% if enable_jaeger | default(true) %}
       otelcol.exporter.otlp "jaeger_backend" {
         client {
           endpoint = "{{ jaeger_otlp_grpc_endpoint }}"
@@ -103,6 +124,7 @@ alloy:
           }
         }
       }
+{% endif %}
 {% if enable_tempo | default(true) %}
 
       otelcol.exporter.otlp "tempo_backend" {
@@ -113,6 +135,7 @@ alloy:
           }
         }
       }
+{% endif %}
 {% endif %}
 
 service:

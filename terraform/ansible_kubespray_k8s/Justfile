@@ -9,8 +9,9 @@
 #   2. Ensure gcloud ADC is set up:  gcloud auth application-default login
 #
 # Usage:
-#   just setup-iac       # Provision nodes (zsh, etc.) then deploy k8s
-#   just deploy-k8s      # Re-run only the Kubespray cluster deployment
+#   just setup-iac       # Provision nodes, deploy k8s, then run post-cluster setup
+#   just deploy-k8s      # Re-run Kubespray deployment + post-cluster setup
+#   just untaint-masters # Untaint all master nodes except master01 on an existing cluster
 #   just reset-cluster   # Wipe the cluster without destroying VMs
 # ==========================================================================
 
@@ -24,7 +25,7 @@ KUBESPRAY_INVENTORY := "kubespray/inventory/sample/inventory.ini"
 KUBESPRAY_VENV := env_var('HOME') + "/kubespray-venv"
 
 # -------------------------------------------------------
-# Full flow: pre-flight setup on nodes → deploy k8s
+# Full flow: pre-flight setup on nodes → deploy k8s → post-cluster
 # -------------------------------------------------------
 setup-iac:
     @echo "=========================================="
@@ -40,17 +41,38 @@ setup-iac:
     @echo "=========================================="
     /tmp/run-kubespray.sh
 
+    @echo ""
+    @echo "=========================================="
+    @echo "  Step 3: Post-cluster (untaint masters except master01)..."
+    @echo "=========================================="
+    ANSIBLE_LOCAL_TEMP=/tmp TMPDIR=/tmp \
+      ansible-playbook -i {{ANSIBLE_INVENTORY}} playbook/post-cluster.yaml
+
 # -------------------------------------------------------
-# Re-run only the Kubespray deployment (skips zsh setup)
+# Re-run Kubespray deployment + post-cluster untaint (skips zsh setup)
 # -------------------------------------------------------
 deploy-k8s:
     @echo "Deploying Kubernetes cluster via Kubespray..."
-    cd kubespray && \
+    bash -euo pipefail -c 'cd kubespray && \
       ANSIBLE_LOCAL_TEMP=/tmp TMPDIR=/tmp \
       {{KUBESPRAY_VENV}}/bin/ansible-playbook \
         -b -v \
         -i inventory/sample/inventory.ini \
-        cluster.yml 2>&1 | tee /tmp/kubespray-deploy.log
+        cluster.yml 2>&1 | tee /tmp/kubespray-deploy.log'
+    @echo ""
+    @echo "Running post-cluster setup (untaint masters except master01)..."
+    ANSIBLE_LOCAL_TEMP=/tmp TMPDIR=/tmp \
+      ANSIBLE_SSH_ARGS="-o ControlMaster=no -o ConnectTimeout=10 -o UserKnownHostsFile=/dev/null" \
+      ansible-playbook -i kubespray/inventory/sample/inventory.ini playbook/post-cluster.yaml
+
+# -------------------------------------------------------
+# Post-cluster: untaint all master nodes except master01
+# -------------------------------------------------------
+untaint-masters:
+    @echo "Untainting all master nodes except master01..."
+    ANSIBLE_LOCAL_TEMP=/tmp TMPDIR=/tmp \
+      ANSIBLE_SSH_ARGS="-o ControlMaster=no -o ConnectTimeout=10 -o UserKnownHostsFile=/dev/null" \
+      ansible-playbook -i kubespray/inventory/sample/inventory.ini playbook/post-cluster.yaml
 
 # -------------------------------------------------------
 # Reset (wipe) the Kubernetes cluster on existing VMs

@@ -1,0 +1,79 @@
+---
+# ============================================================
+# Install SonarScanner CLI into /opt and symlink it into PATH
+# so Jenkins pipelines can invoke `sonar-scanner` directly.
+# ============================================================
+
+- name: Set SonarScanner CLI architecture and target paths
+  ansible.builtin.set_fact:
+    jenkins_sonar_scanner_arch: "{{ jenkins_sonar_scanner_arch_map[ansible_facts['architecture']] | default('x64') }}"
+    jenkins_sonar_scanner_dir: "{{ jenkins_sonar_scanner_install_root }}/sonar-scanner-{{ jenkins_sonar_scanner_version }}-linux-{{ jenkins_sonar_scanner_arch_map[ansible_facts['architecture']] | default('x64') }}"
+    jenkins_sonar_scanner_archive: "/tmp/sonar-scanner-cli-{{ jenkins_sonar_scanner_version }}-linux-{{ jenkins_sonar_scanner_arch_map[ansible_facts['architecture']] | default('x64') }}.zip"
+
+- name: Check if SonarScanner CLI is already installed
+  ansible.builtin.stat:
+    path: "{{ jenkins_sonar_scanner_dir }}/bin/sonar-scanner"
+  register: jenkins_sonar_scanner_stat
+
+- name: Ensure unzip is installed for SonarScanner CLI extraction
+  ansible.builtin.apt:
+    name: unzip
+    state: present
+  when: not (jenkins_sonar_scanner_stat.stat.exists | default(false))
+  become: true
+
+- name: Ensure SonarScanner CLI install root directory exists
+  ansible.builtin.file:
+    path: "{{ jenkins_sonar_scanner_install_root }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: not (jenkins_sonar_scanner_stat.stat.exists | default(false))
+  become: true
+
+- name: Download SonarScanner CLI archive
+  ansible.builtin.get_url:
+    url: "{{ jenkins_sonar_scanner_download_url | default('https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-' ~ jenkins_sonar_scanner_version ~ '-linux-' ~ jenkins_sonar_scanner_arch ~ '.zip') }}"
+    dest: "{{ jenkins_sonar_scanner_archive }}"
+    mode: "0644"
+    timeout: 120
+  register: jenkins_sonar_scanner_download
+  retries: 3
+  delay: 5
+  until: jenkins_sonar_scanner_download is succeeded
+  when: not (jenkins_sonar_scanner_stat.stat.exists | default(false))
+  become: true
+
+- name: Extract SonarScanner CLI archive into install root
+  ansible.builtin.unarchive:
+    src: "{{ jenkins_sonar_scanner_archive }}"
+    dest: "{{ jenkins_sonar_scanner_install_root }}"
+    remote_src: true
+    creates: "{{ jenkins_sonar_scanner_dir }}/bin/sonar-scanner"
+  when: not (jenkins_sonar_scanner_stat.stat.exists | default(false))
+  become: true
+
+- name: Remove temporary SonarScanner CLI archive
+  ansible.builtin.file:
+    path: "{{ jenkins_sonar_scanner_archive }}"
+    state: absent
+  become: true
+
+- name: Symlink sonar-scanner binary into PATH
+  ansible.builtin.file:
+    src: "{{ jenkins_sonar_scanner_dir }}/bin/sonar-scanner"
+    dest: "{{ jenkins_sonar_scanner_bin_link }}"
+    state: link
+    force: true
+  become: true
+
+- name: Verify SonarScanner CLI installation
+  ansible.builtin.command:
+    cmd: "{{ jenkins_sonar_scanner_bin_link }} --version"
+  register: jenkins_sonar_scanner_verify
+  changed_when: false
+
+- name: Display installed SonarScanner CLI version
+  ansible.builtin.debug:
+    msg: "{{ jenkins_sonar_scanner_verify.stdout_lines }}"

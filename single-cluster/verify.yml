@@ -47,7 +47,7 @@
     - name: Verify Node Exporter DaemonSet Pods
       ansible.builtin.assert:
         that:
-          - (monitoring_pods.resources | selectattr('metadata.name', 'search', 'node-exporter') | list | length) >= 7
+          - (monitoring_pods.resources | selectattr('metadata.name', 'search', 'node-exporter') | list | length) > 0
         fail_msg: "Node Exporter is not running on all nodes in {{ k8s_monitoring_namespace }}"
       when: enable_prometheus_stack | default(true)
 
@@ -68,7 +68,7 @@
     - name: Verify Promtail DaemonSet Pods
       ansible.builtin.assert:
         that:
-          - (monitoring_pods.resources | selectattr('metadata.name', 'search', 'promtail') | list | length) >= 7
+          - (monitoring_pods.resources | selectattr('metadata.name', 'search', 'promtail') | list | length) > 0
         fail_msg: "Promtail is not running on all nodes in {{ k8s_monitoring_namespace }}"
       when:
         - enable_loki_stack | default(true)

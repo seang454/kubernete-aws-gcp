@@ -17,7 +17,7 @@ spec:
       restartPolicy: OnFailure
       containers:
         - name: mc
-          image: {{ minio_mc_image | default('minio/mc:latest') }}
+          image: {{ minio_mc_image | default('pgsty/mc:latest') }}
           imagePullPolicy: IfNotPresent
           command:
             - /bin/sh

@@ -210,6 +210,14 @@
     - enable_minio_s3_route | default(true)
     - enable_minio | default(true)
 
+- name: Deploy Gateway API HTTPRoute for Cross-Cluster OTLP/Loki Ingestion
+  kubernetes.core.k8s:
+    definition: "{{ lookup('template', 'otlp-ingest-httproute.yaml.j2') | from_yaml }}"
+    state: present
+  when:
+    - enable_otlp_ingest_route | default(true)
+    - enable_opentelemetry | default(false)
+
 # ------------------------------------------------------------------------------
 # 4. CLOUDFLARE TUNNEL (CLOUDFLARED)
 # ------------------------------------------------------------------------------
@@ -266,7 +274,7 @@
         namespace: "{{ traefik_namespace | default('traefik') }}"
       type: Opaque
       stringData:
-        credentials.json: "{{ cloudflare_tunnel_credentials_json }}"
+        credentials.json: "{{ cloudflare_tunnel_credentials_json if cloudflare_tunnel_credentials_json is string else (cloudflare_tunnel_credentials_json | to_json) }}"
     state: present
   when:
     - (cloudflare_tunnel_mode | default('token')) == 'credentials'

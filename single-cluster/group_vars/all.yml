@@ -25,7 +25,8 @@ enable_jaeger: true              # Traces (Jaeger all-in-one & query UI)
 enable_tempo: true               # Traces (Tempo backend)
 enable_pyroscope: true           # Continuous Profiling (Pyroscope)
 enable_alloy: true               # Universal Telemetry Shipper (Alloy DaemonSet)
-enable_opentelemetry: false      # Legacy collector (Replaced by Alloy)
+enable_opentelemetry: true       # OTel Collector Gateway + Kafka Consumer Pipeline
+enable_kafka_pipeline: true      # Route Alloy & external OTLP/Loki through Kafka before backends
 enable_opensearch: true          # Full-Text Search, Audit Logs & SIEM (OpenSearch + Dashboards)
 enable_kafka: true              # Resilience Buffer (Confluent Kafka 7.8.0 3-node KRaft)
 enable_schema_registry: false    # Confluent Schema Registry 7.8.0
@@ -52,11 +53,13 @@ prometheus_domain: "prometheus.seang.shop"
 kafka_ui_domain: "kafka.seang.shop"
 minio_domain: "minio.seang.shop"
 minio_s3_domain: "s3.seang.shop"
+otlp_ingest_domain: "otlp.seang.shop"
 
 # ------------------------------------------------------------------------------
 # 4. STORAGE CLASS CONFIGURATION
 # ------------------------------------------------------------------------------
-default_storage_class: "longhorn"
+default_storage_class: "longhorn-2x"
+longhorn_replica_count: "2"       # Sized for 4x 60GB nodes (~112Gi replicated vs 168Gi at 3x)
 
 # ------------------------------------------------------------------------------
 # 5. ROLE: PROMETHEUS STACK (`roles/prometheus_stack`)
@@ -71,10 +74,35 @@ prometheus_storage:
   storage_class:
     enabled: true
     name: "{{ default_storage_class }}"
-    size: "15Gi"
+    size: "8Gi"
   empty_dir:
     enabled: false
-  retention: "15d"
+  retention: "7d"
+  retention_size: "6GB"
+
+prometheus_resources:
+  requests:
+    cpu: "100m"
+    memory: "384Mi"
+  limits:
+    cpu: "500m"
+    memory: "1Gi"
+
+alertmanager_resources:
+  requests:
+    cpu: "25m"
+    memory: "64Mi"
+  limits:
+    cpu: "150m"
+    memory: "192Mi"
+
+grafana_resources:
+  requests:
+    cpu: "50m"
+    memory: "128Mi"
+  limits:
+    cpu: "300m"
+    memory: "384Mi"
 
 prometheus_scrape_interval: "15s"
 prometheus_evaluation_interval: "15s"
@@ -88,7 +116,7 @@ grafana_sidecar_dashboards_label: "grafana_dashboard"
 grafana_sidecar_datasources_label: "grafana_datasource"
 
 # Thanos Sidecar Toggle for Multi-Cluster Metric Shipping to MinIO/S3
-enable_thanos_sidecar: false
+enable_thanos_sidecar: true
 k8s_cluster_name: "cluster-01"
 thanos_version: "v0.37.2"
 
@@ -110,10 +138,18 @@ loki_storage:
   storage_class:
     enabled: true
     name: "{{ default_storage_class }}"
-    size: "15Gi"
+    size: "8Gi"
   empty_dir:
     enabled: false
-  retention: "168h"              # 7 days of logs
+  retention: "72h"               # 3 days of logs (sized for 60GB nodes)
+
+loki_resources:
+  requests:
+    cpu: "50m"
+    memory: "192Mi"
+  limits:
+    cpu: "400m"
+    memory: "512Mi"
 
 # ------------------------------------------------------------------------------
 # 7. ROLE: JAEGER TRACING (`roles/jaeger`)
@@ -125,15 +161,15 @@ jaeger_query_port: 16686
 jaeger_otlp_grpc_port: 4317
 jaeger_otlp_http_port: 4318
 jaeger_storage_type: "memory"
-jaeger_memory_max_traces: "50000"
+jaeger_memory_max_traces: "20000"
 
 jaeger_resources:
   requests:
-    cpu: "100m"
-    memory: "256Mi"
+    cpu: "50m"
+    memory: "128Mi"
   limits:
-    cpu: "500m"
-    memory: "1Gi"
+    cpu: "300m"
+    memory: "512Mi"
 
 # ------------------------------------------------------------------------------
 # 7b. ROLE: GRAFANA PYROSCOPE CONTINUOUS PROFILING (`roles/pyroscope`)
@@ -142,19 +178,20 @@ pyroscope_service_name: "pyroscope"
 pyroscope_image: "grafana/pyroscope:2.3.1"
 pyroscope_replicas: 1
 pyroscope_port: 4040
-pyroscope_node_selector:
-  kubernetes.io/hostname: master02
+# Uncomment to pin to a specific node; left unset so scheduler balances across nodes
+# pyroscope_node_selector:
+#   kubernetes.io/hostname: master02
 pyroscope_resources:
   requests:
     cpu: "10m"
     memory: "128Mi"
   limits:
-    cpu: "500m"
-    memory: "512Mi"
+    cpu: "300m"
+    memory: "384Mi"
 pyroscope_storage:
   enabled: true
   storage_class: "{{ default_storage_class }}"
-  size: "5Gi"
+  size: "3Gi"
 
 # ------------------------------------------------------------------------------
 # 7c. ROLE: GRAFANA TEMPO DISTRIBUTED TRACING (`roles/tempo`)
@@ -166,20 +203,21 @@ tempo_http_port: 3200
 tempo_otlp_grpc_port: 4317
 tempo_otlp_http_port: 4318
 tempo_grpc_port: 9095
-tempo_retention: "48h"
-tempo_node_selector:
-  kubernetes.io/hostname: master02
+tempo_retention: "24h"
+# Uncomment to pin to a specific node; left unset so scheduler balances across nodes
+# tempo_node_selector:
+#   kubernetes.io/hostname: master02
 tempo_resources:
   requests:
     cpu: "50m"
-    memory: "256Mi"
+    memory: "192Mi"
   limits:
-    cpu: "800m"
-    memory: "1280Mi"
+    cpu: "400m"
+    memory: "640Mi"
 tempo_storage:
   enabled: true
   storage_class: "{{ default_storage_class }}"
-  size: "5Gi"
+  size: "3Gi"
 
 # ------------------------------------------------------------------------------
 # 8. ROLE: GRAFANA ALLOY UNIVERSAL SHIPPER (`roles/alloy`)
@@ -191,10 +229,10 @@ alloy_clustering_enabled: false
 
 alloy_resources:
   requests:
-    cpu: "100m"
-    memory: "128Mi"
+    cpu: "50m"
+    memory: "96Mi"
   limits:
-    cpu: "300m"
+    cpu: "200m"
     memory: "256Mi"
 
 # ------------------------------------------------------------------------------
@@ -227,23 +265,23 @@ opensearch_storage:
   storage_class:
     enabled: true
     name: "{{ default_storage_class }}"
-    size: "15Gi"
+    size: "8Gi"
 
 opensearch_resources:
   requests:
-    cpu: "200m"
+    cpu: "150m"
     memory: "600Mi"
   limits:
-    cpu: "1000m"
-    memory: "1024Mi"
+    cpu: "600m"
+    memory: "896Mi"
 
 opensearch_dashboards_resources:
   requests:
-    cpu: "100m"
-    memory: "256Mi"
+    cpu: "50m"
+    memory: "192Mi"
   limits:
-    cpu: "500m"
-    memory: "512Mi"
+    cpu: "300m"
+    memory: "384Mi"
 
 # ------------------------------------------------------------------------------
 # 11. ROLE: CONFLUENT KAFKA 3-NODE KRaft CLUSTER (`roles/kafka`)
@@ -251,7 +289,8 @@ opensearch_dashboards_resources:
 kafka_image: "confluentinc/cp-kafka:7.8.0"
 kafka_cluster_id: "4L6g3nShT-eMCtK--X86sw"
 kafka_heap_size: "256m"
-kafka_storage_size: "10Gi"
+kafka_storage_size: "5Gi"
+kafka_storage_class: "{{ default_storage_class }}"
 kafka_plaintext_port: 9090
 kafka_controller_port: 9091
 kafka_external_port: 9092
@@ -273,11 +312,11 @@ kafka_transaction_state_log_replication_factor: 1
 
 kafka_resources:
   requests:
-    cpu: "150m"
-    memory: "384Mi"
+    cpu: "100m"
+    memory: "320Mi"
   limits:
-    cpu: "800m"
-    memory: "768Mi"
+    cpu: "400m"
+    memory: "512Mi"
 
 # ------------------------------------------------------------------------------
 # 12. ROLE: CONFLUENT SCHEMA REGISTRY (`roles/schema_registry`)
@@ -342,28 +381,28 @@ kafka_ui_auth_type: "LOGIN_FORM"
 kafka_ui_admin_user: "admin"
 kafka_ui_admin_password: "qwer"
 kafka_ui_cluster_name: "local"
-kafka_ui_storage_size: "2Gi"
+kafka_ui_storage_size: "1Gi"
 
 kafka_ui_resources:
   requests:
-    cpu: "100m"
-    memory: "256Mi"
+    cpu: "50m"
+    memory: "192Mi"
   limits:
-    cpu: "500m"
-    memory: "512Mi"
+    cpu: "300m"
+    memory: "384Mi"
 
 # ------------------------------------------------------------------------------
 # 14b. ROLE: MINIO S3-COMPATIBLE OBJECT STORAGE (`roles/minio`)
 # ------------------------------------------------------------------------------
 minio_service_name: "minio"
-minio_image: "minio/minio:RELEASE.2024-11-07T00-52-20Z"
-minio_mc_image: "minio/mc:latest"
+minio_image: "coollabsio/minio:RELEASE.2025-10-15T17-29-55Z"
+minio_mc_image: "pgsty/mc:latest"
 minio_replicas: 1
 minio_api_port: 9000
 minio_console_port: 9001
 minio_root_user: "minioadmin"
 minio_root_password: "MinioAdminPass2026!"
-minio_storage_size: "20Gi"
+minio_storage_size: "10Gi"
 minio_storage_class: "{{ default_storage_class }}"
 
 # Pre-configured Buckets for Multi-Cluster Observability
@@ -374,11 +413,11 @@ minio_opensearch_bucket: "opensearch-snapshots"
 
 minio_resources:
   requests:
-    cpu: "100m"
-    memory: "256Mi"
+    cpu: "50m"
+    memory: "192Mi"
   limits:
-    cpu: "500m"
-    memory: "1024Mi"
+    cpu: "300m"
+    memory: "512Mi"
 
 # Kubernetes Internal Cluster Domain (Defined by Kubespray CoreDNS)
 k8s_cluster_domain: "k8scluster"
@@ -432,6 +471,7 @@ enable_opensearch_route: true
 enable_jaeger_route: true
 enable_minio_route: true
 enable_minio_s3_route: true
+enable_otlp_ingest_route: true
 
 # Traefik Gateway & Namespaces
 traefik_gateway_name: "traefik-gateway"

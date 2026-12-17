@@ -1,16 +1,6 @@
 ---
 # tasks file for prometheus_stack
 
-- name: Install Python dependencies for Kubernetes Ansible modules via APT
-  ansible.builtin.apt:
-    name:
-      - python3-kubernetes
-      - python3-yaml
-      - python3-jsonpatch
-    state: present
-    update_cache: true
-  become: true
-
 - name: Add prometheus-community Helm Repository
   kubernetes.core.helm_repository:
     name: prometheus-community

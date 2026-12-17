@@ -38,16 +38,12 @@ spec:
         fsGroup: 10001
         runAsUser: 10001
         runAsNonRoot: true
-{% if pyroscope_node_selector is defined %}
+{% if pyroscope_node_selector is defined and pyroscope_node_selector %}
       nodeSelector:
 {% for key, value in pyroscope_node_selector.items() %}
         {{ key }}: "{{ value }}"
 {% endfor %}
 {% endif %}
-      tolerations:
-        - key: "node-role.kubernetes.io/control-plane"
-          operator: "Exists"
-          effect: "NoSchedule"
       containers:
         - name: pyroscope
           image: {{ pyroscope_image | default('grafana/pyroscope:2.3.1') }}

@@ -90,16 +90,12 @@ spec:
         fsGroup: 10001
         runAsUser: 10001
         runAsNonRoot: true
-{% if tempo_node_selector is defined %}
+{% if tempo_node_selector is defined and tempo_node_selector %}
       nodeSelector:
 {% for key, value in tempo_node_selector.items() %}
         {{ key }}: "{{ value }}"
 {% endfor %}
 {% endif %}
-      tolerations:
-        - key: "node-role.kubernetes.io/control-plane"
-          operator: "Exists"
-          effect: "NoSchedule"
       containers:
         - name: tempo
           image: {{ tempo_image | default('grafana/tempo:2.6.1') }}

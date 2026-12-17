@@ -1,0 +1,86 @@
+---
+- name: Verify admin kubeconfig exists on control-plane node
+  ansible.builtin.stat:
+    path: "{{ untaint_masters_kubeconfig }}"
+  register: untaint_masters_kubeconfig_stat
+
+- name: Fail if admin kubeconfig is missing
+  ansible.builtin.fail:
+    msg: >-
+      Kubeconfig not found at {{ untaint_masters_kubeconfig }}.
+      Ensure the Kubernetes cluster has been deployed before running untaint_masters.
+  when: not untaint_masters_kubeconfig_stat.stat.exists
+
+- name: Wait for Kubernetes API to be reachable
+  ansible.builtin.command:
+    argv:
+      - "{{ untaint_masters_kubectl_bin }}"
+      - "--kubeconfig={{ untaint_masters_kubeconfig }}"
+      - get
+      - nodes
+  register: untaint_masters_api_check
+  retries: "{{ untaint_masters_api_retries }}"
+  delay: "{{ untaint_masters_api_delay }}"
+  until: untaint_masters_api_check.rc == 0
+  changed_when: false
+
+- name: Discover all control-plane nodes in the cluster
+  ansible.builtin.command:
+    argv:
+      - "{{ untaint_masters_kubectl_bin }}"
+      - "--kubeconfig={{ untaint_masters_kubeconfig }}"
+      - get
+      - nodes
+      - -l
+      - node-role.kubernetes.io/control-plane
+      - -o
+      - "jsonpath={.items[*].metadata.name}"
+  register: untaint_masters_cp_nodes_cmd
+  changed_when: false
+
+- name: Compute control-plane nodes to untaint
+  ansible.builtin.set_fact:
+    untaint_masters_all_cp_nodes: "{{ untaint_masters_cp_nodes_cmd.stdout.split() }}"
+    untaint_masters_target_nodes: >-
+      {{ untaint_masters_cp_nodes_cmd.stdout.split() | difference(untaint_masters_exclude) }}
+
+- name: Display master untaint plan
+  ansible.builtin.debug:
+    msg:
+      - "All control-plane nodes: {{ untaint_masters_all_cp_nodes }}"
+      - "Excluded (stay tainted): {{ untaint_masters_exclude }}"
+      - "Target nodes to untaint: {{ untaint_masters_target_nodes }}"
+
+- name: Remove control-plane taints from target master nodes
+  ansible.builtin.command:
+    argv:
+      - "{{ untaint_masters_kubectl_bin }}"
+      - "--kubeconfig={{ untaint_masters_kubeconfig }}"
+      - taint
+      - nodes
+      - "{{ item.0 }}"
+      - "{{ item.1 }}-"
+  loop: "{{ untaint_masters_target_nodes | product(untaint_masters_taints) | list }}"
+  loop_control:
+    label: "{{ item.0 }} -> remove {{ item.1 }}"
+  register: untaint_masters_results
+  failed_when:
+    - untaint_masters_results.rc != 0
+    - "'not found' not in untaint_masters_results.stderr"
+  changed_when: untaint_masters_results.rc == 0
+
+- name: Check final node taints across the cluster
+  ansible.builtin.command:
+    argv:
+      - "{{ untaint_masters_kubectl_bin }}"
+      - "--kubeconfig={{ untaint_masters_kubeconfig }}"
+      - get
+      - nodes
+      - -o
+      - "custom-columns=NAME:.metadata.name,TAINTS:.spec.taints"
+  register: untaint_masters_final_state
+  changed_when: false
+
+- name: Display final node taints
+  ansible.builtin.debug:
+    msg: "{{ untaint_masters_final_state.stdout_lines }}"

@@ -16,6 +16,10 @@ data:
             endpoint: 0.0.0.0:4317
           http:
             endpoint: 0.0.0.0:4318
+      loki:
+        protocols:
+          http:
+            endpoint: 0.0.0.0:3100
 
     processors:
       memory_limiter:
@@ -27,10 +31,41 @@ data:
         timeout: 10s
 
     exporters:
+{% if (enable_kafka_pipeline | default(false)) and (enable_kafka | default(false)) %}
+      kafka/logs:
+        brokers:
+{% for broker in kafka_bootstrap_servers.split(',') %}
+          - "{{ broker }}"
+{% endfor %}
+        protocol_version: 2.0.0
+        topic: otel-logs
+        encoding: otlp_proto
+      kafka/traces:
+        brokers:
+{% for broker in kafka_bootstrap_servers.split(',') %}
+          - "{{ broker }}"
+{% endfor %}
+        protocol_version: 2.0.0
+        topic: otel-traces
+        encoding: otlp_proto
+{% else %}
+{% if enable_jaeger | default(true) %}
       otlp/jaeger:
         endpoint: "{{ jaeger_otlp_grpc_endpoint }}"
         tls:
           insecure: true
+{% endif %}
+{% if enable_tempo | default(true) %}
+      otlp/tempo:
+        endpoint: "{{ tempo_otlp_grpc_endpoint }}"
+        tls:
+          insecure: true
+{% endif %}
+{% if enable_loki_stack | default(true) %}
+      loki:
+        endpoint: "{{ loki_push_url }}"
+{% endif %}
+{% endif %}
       prometheus:
         endpoint: "0.0.0.0:{{ otel_metrics_port | default(8889) }}"
 
@@ -39,7 +74,19 @@ data:
         traces:
           receivers: [otlp]
           processors: [memory_limiter, batch]
-          exporters: [otlp/jaeger]
+{% if (enable_kafka_pipeline | default(false)) and (enable_kafka | default(false)) %}
+          exporters: [kafka/traces]
+{% else %}
+          exporters: [{% if enable_jaeger | default(true) %}otlp/jaeger{% endif %}{% if (enable_jaeger | default(true)) and (enable_tempo | default(true)) %}, {% endif %}{% if enable_tempo | default(true) %}otlp/tempo{% endif %}]
+{% endif %}
+        logs:
+          receivers: [otlp, loki]
+          processors: [memory_limiter, batch]
+{% if (enable_kafka_pipeline | default(false)) and (enable_kafka | default(false)) %}
+          exporters: [kafka/logs]
+{% else %}
+          exporters: [{% if enable_loki_stack | default(true) %}loki{% endif %}]
+{% endif %}
         metrics:
           receivers: [otlp]
           processors: [memory_limiter, batch]
@@ -77,6 +124,9 @@ spec:
             - name: otlp-http
               containerPort: 4318
               protocol: TCP
+            - name: loki-http
+              containerPort: 3100
+              protocol: TCP
             - name: prom-metrics
               containerPort: {{ otel_metrics_port | default(8889) }}
               protocol: TCP
@@ -110,6 +160,125 @@ spec:
     - name: otlp-http
       port: 4318
       targetPort: 4318
+    - name: loki-http
+      port: 3100
+      targetPort: 3100
     - name: prom-metrics
       port: {{ otel_metrics_port | default(8889) }}
       targetPort: {{ otel_metrics_port | default(8889) }}
+{% if (enable_kafka_pipeline | default(false)) and (enable_kafka | default(false)) %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-consumer-config
+  namespace: "{{ k8s_monitoring_namespace }}"
+  labels:
+    app.kubernetes.io/name: opentelemetry-collector-consumer
+data:
+  config.yaml: |
+    receivers:
+      kafka/logs:
+        brokers:
+{% for broker in kafka_bootstrap_servers.split(',') %}
+          - "{{ broker }}"
+{% endfor %}
+        protocol_version: 2.0.0
+        topic: otel-logs
+        encoding: otlp_proto
+        group_id: otel-logs-consumer
+        initial_offset: earliest
+      kafka/traces:
+        brokers:
+{% for broker in kafka_bootstrap_servers.split(',') %}
+          - "{{ broker }}"
+{% endfor %}
+        protocol_version: 2.0.0
+        topic: otel-traces
+        encoding: otlp_proto
+        group_id: otel-traces-consumer
+        initial_offset: earliest
+
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_percentage: 75
+        spike_limit_percentage: 20
+      batch:
+        send_batch_size: 1000
+        timeout: 10s
+
+    exporters:
+{% if enable_loki_stack | default(true) %}
+      loki:
+        endpoint: "{{ loki_push_url }}"
+{% endif %}
+{% if enable_opensearch | default(true) %}
+      opensearch:
+        http:
+          endpoint: "{{ opensearch_url }}"
+          tls:
+            insecure_skip_verify: true
+        logs_index: "otel-logs"
+{% endif %}
+{% if enable_tempo | default(true) %}
+      otlp/tempo:
+        endpoint: "{{ tempo_otlp_grpc_endpoint }}"
+        tls:
+          insecure: true
+{% endif %}
+{% if enable_jaeger | default(true) %}
+      otlp/jaeger:
+        endpoint: "{{ jaeger_otlp_grpc_endpoint }}"
+        tls:
+          insecure: true
+{% endif %}
+
+    service:
+      pipelines:
+        logs:
+          receivers: [kafka/logs]
+          processors: [memory_limiter, batch]
+          exporters: [{% if enable_loki_stack | default(true) %}loki{% endif %}{% if (enable_loki_stack | default(true)) and (enable_opensearch | default(true)) %}, {% endif %}{% if enable_opensearch | default(true) %}opensearch{% endif %}]
+        traces:
+          receivers: [kafka/traces]
+          processors: [memory_limiter, batch]
+          exporters: [{% if enable_tempo | default(true) %}otlp/tempo{% endif %}{% if (enable_tempo | default(true)) and (enable_jaeger | default(true)) %}, {% endif %}{% if enable_jaeger | default(true) %}otlp/jaeger{% endif %}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector-consumer
+  namespace: "{{ k8s_monitoring_namespace }}"
+  labels:
+    app.kubernetes.io/name: opentelemetry-collector-consumer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opentelemetry-collector-consumer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: opentelemetry-collector-consumer
+    spec:
+      containers:
+        - name: otel-collector-consumer
+          image: {{ otel_collector_image | default('otel/opentelemetry-collector-contrib:0.118.0') }}
+          imagePullPolicy: IfNotPresent
+          args: ["--config=/etc/otelcol-contrib/config.yaml"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/otelcol-contrib
+          resources:
+            requests:
+              cpu: {{ (otel_resources.requests.cpu if (otel_resources is defined and otel_resources.requests is defined) else '100m') }}
+              memory: {{ (otel_resources.requests.memory if (otel_resources is defined and otel_resources.requests is defined) else '128Mi') }}
+            limits:
+              cpu: {{ (otel_resources.limits.cpu if (otel_resources is defined and otel_resources.limits is defined) else '500m') }}
+              memory: {{ (otel_resources.limits.memory if (otel_resources is defined and otel_resources.limits is defined) else '512Mi') }}
+      volumes:
+        - name: config
+          configMap:
+            name: otel-collector-consumer-config
+{% endif %}

@@ -30,3 +30,8 @@ kubespray_requirements: "{{ kubespray_dir }}/requirements.txt"
 # GCP / Ansible collections
 ansible_collections_path: "{{ ansible_facts['env']['HOME'] }}/.ansible/collections"
 gcp_credentials: "{{ ansible_facts['env']['HOME'] }}/.config/gcloud/application_default_credentials.json"
+
+# Post-cluster master untaint configuration
+# All control-plane nodes EXCEPT the ones listed here will be untainted after cluster setup.
+untaint_masters_exclude:
+  - master01

@@ -17,9 +17,17 @@ prometheus:
   prometheusSpec:
     secrets:
       - etcd-client-cert
-    retention: "{{ prometheus_storage.retention | default('15d') }}"
+    retention: "{{ prometheus_storage.retention | default('7d') }}"
+    retentionSize: "{{ prometheus_storage.retention_size | default('6GB') }}"
     scrapeInterval: "{{ prometheus_scrape_interval | default('15s') }}"
     evaluationInterval: "{{ prometheus_evaluation_interval | default('15s') }}"
+    resources:
+      requests:
+        cpu: "{{ prometheus_resources.requests.cpu | default('100m') }}"
+        memory: "{{ prometheus_resources.requests.memory | default('384Mi') }}"
+      limits:
+        cpu: "{{ prometheus_resources.limits.cpu | default('500m') }}"
+        memory: "{{ prometheus_resources.limits.memory | default('1Gi') }}"
     enableAdminAPI: true
     externalLabels:
       cluster: "{{ k8s_cluster_name | default('cluster-01') }}"
@@ -49,12 +57,26 @@ alertmanager:
   enabled: true
   alertmanagerSpec:
     retention: "{{ alertmanager_retention | default('120h') }}"
+    resources:
+      requests:
+        cpu: "{{ alertmanager_resources.requests.cpu | default('25m') }}"
+        memory: "{{ alertmanager_resources.requests.memory | default('64Mi') }}"
+      limits:
+        cpu: "{{ alertmanager_resources.limits.cpu | default('150m') }}"
+        memory: "{{ alertmanager_resources.limits.memory | default('192Mi') }}"
 
 # Grafana Core UI (Deployment)
 grafana:
   enabled: true
   adminUser: "{{ grafana_admin_user | default('admin') }}"
   adminPassword: "{{ grafana_admin_password | default('PrometheusGrafanaPass2026!') }}"
+  resources:
+    requests:
+      cpu: "{{ grafana_resources.requests.cpu | default('50m') }}"
+      memory: "{{ grafana_resources.requests.memory | default('128Mi') }}"
+    limits:
+      cpu: "{{ grafana_resources.limits.cpu | default('300m') }}"
+      memory: "{{ grafana_resources.limits.memory | default('384Mi') }}"
   plugins:
     - grafana-opensearch-datasource
   sidecar:

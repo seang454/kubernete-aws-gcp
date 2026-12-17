@@ -111,6 +111,29 @@
     daemon_reload: true
   become: true
 
+# ---- Step 4.5: Additional JDK Tool Installations (e.g. jdk25 for SonarQube) ----
+- name: Install and register additional JDK tools for Jenkins pipelines
+  ansible.builtin.import_tasks: jdk_tools.yml
+  when:
+    - jenkins_configure_jdk_tools | bool
+    - jenkins_jdk_installations | length > 0
+  tags:
+    - jdk_tools
+
+# ---- Step 4.6: SonarScanner CLI Installation ----
+- name: Install SonarScanner CLI for Jenkins pipelines
+  ansible.builtin.import_tasks: sonar_scanner.yml
+  when: jenkins_install_sonar_scanner | bool
+  tags:
+    - sonar_scanner
+
+# ---- Step 4.7: Docker Buildx CLI Plugin Installation ----
+- name: Install Docker Buildx CLI plugin for Jenkins pipelines
+  ansible.builtin.import_tasks: docker_buildx.yml
+  when: jenkins_install_docker_buildx | bool
+  tags:
+    - docker_buildx
+
 # ---- Step 5: Nginx & SSL Reverse Proxy ----
 - name: Ensure ACME challenge webroot directory exists
   ansible.builtin.file:

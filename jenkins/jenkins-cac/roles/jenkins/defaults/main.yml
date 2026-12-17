@@ -10,3 +10,38 @@ jenkins_http_port: 8080
 
 # JVM memory tuning (capped to ~1GB heap for lean single-node testing)
 jenkins_java_opts: "-Xms512m -Xmx1024m -XX:+UseG1GC"
+
+# Jenkins home directory (Debian/Ubuntu package default)
+jenkins_home: "/var/lib/jenkins"
+
+# Additional JDK tool installations installed on the Jenkins host and
+# registered automatically in Jenkins via init.groovy.d (e.g. for SonarQube scans)
+jenkins_configure_jdk_tools: true
+jenkins_jdk_arch_map:
+  x86_64: "x64"
+  amd64: "x64"
+  aarch64: "aarch64"
+  arm64: "aarch64"
+
+jenkins_jdk_installations:
+  - name: "jdk25"
+    feature_version: 25
+    home: "/opt/jdk25"
+
+# SonarScanner CLI installation on the Jenkins host (symlinked into PATH)
+jenkins_install_sonar_scanner: true
+jenkins_sonar_scanner_version: "6.2.1.4610"
+jenkins_sonar_scanner_install_root: "/opt"
+jenkins_sonar_scanner_bin_link: "/usr/local/bin/sonar-scanner"
+jenkins_sonar_scanner_arch_map:
+  x86_64: "x64"
+  amd64: "x64"
+  aarch64: "aarch64"
+  arm64: "aarch64"
+
+# Docker Buildx CLI plugin installation for Jenkins pipelines
+# Auto-detects docker-buildx (Ubuntu docker.io) vs docker-buildx-plugin (official docker-ce).
+# Set jenkins_docker_buildx_package explicitly to override auto-detection.
+jenkins_install_docker_buildx: true
+jenkins_docker_buildx_package: ""
+jenkins_add_to_docker_group: true

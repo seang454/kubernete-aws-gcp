@@ -1,0 +1,21 @@
+---
+# ---------------------------------------------------------------------------
+# untaint_masters role defaults
+# ---------------------------------------------------------------------------
+
+# Control-plane nodes that must KEEP their taint (will NOT be untainted)
+untaint_masters_exclude:
+  - master01
+
+# Taints to remove from all non-excluded control-plane nodes
+untaint_masters_taints:
+  - "node-role.kubernetes.io/control-plane:NoSchedule"
+  - "node-role.kubernetes.io/master:NoSchedule"
+
+# Path to kubectl and admin kubeconfig on the control-plane node
+untaint_masters_kubectl_bin: "/usr/local/bin/kubectl"
+untaint_masters_kubeconfig: "/etc/kubernetes/admin.conf"
+
+# API readiness retry settings
+untaint_masters_api_retries: 12
+untaint_masters_api_delay: 5

@@ -1,0 +1,100 @@
+---
+# ============================================================
+# Install additional JDK toolkits (e.g. JDK 25 at /opt/jdk25)
+# and register them in Jenkins via init.groovy.d without
+# changing the system default Java runtime.
+# ============================================================
+
+- name: Set Adoptium architecture for Jenkins JDK downloads
+  ansible.builtin.set_fact:
+    jenkins_jdk_arch: "{{ jenkins_jdk_arch_map[ansible_facts['architecture']] | default(ansible_facts['architecture']) }}"
+
+- name: Check if configured JDK installations already exist
+  ansible.builtin.stat:
+    path: "{{ item.home }}/bin/javac"
+  loop: "{{ jenkins_jdk_installations }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.home }})"
+  register: jenkins_jdk_stat
+
+- name: Ensure JDK installation directories exist
+  ansible.builtin.file:
+    path: "{{ item.item.home }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ jenkins_jdk_stat.results }}"
+  loop_control:
+    label: "{{ item.item.name }} -> {{ item.item.home }}"
+  when: not (item.stat.exists | default(false))
+  become: true
+
+- name: Download Adoptium Temurin JDK archives
+  ansible.builtin.get_url:
+    url: "{{ item.item.download_url | default('https://api.adoptium.net/v3/binary/latest/' ~ item.item.feature_version ~ '/ga/linux/' ~ jenkins_jdk_arch ~ '/jdk/hotspot/normal/eclipse') }}"
+    dest: "/tmp/jenkins-{{ item.item.name }}.tar.gz"
+    mode: "0644"
+    force: true
+    timeout: 120
+  loop: "{{ jenkins_jdk_stat.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  register: jenkins_jdk_download
+  retries: 3
+  delay: 5
+  until: jenkins_jdk_download is succeeded
+  when: not (item.stat.exists | default(false))
+  become: true
+
+- name: Extract JDK archives into target JAVA_HOME
+  ansible.builtin.unarchive:
+    src: "/tmp/jenkins-{{ item.item.name }}.tar.gz"
+    dest: "{{ item.item.home }}"
+    remote_src: true
+    extra_opts:
+      - "--strip-components=1"
+      - "--no-same-owner"
+    creates: "{{ item.item.home }}/bin/javac"
+  loop: "{{ jenkins_jdk_stat.results }}"
+  loop_control:
+    label: "{{ item.item.name }} -> {{ item.item.home }}"
+  when: not (item.stat.exists | default(false))
+  become: true
+
+- name: Remove temporary JDK download archives
+  ansible.builtin.file:
+    path: "/tmp/jenkins-{{ item.name }}.tar.gz"
+    state: absent
+  loop: "{{ jenkins_jdk_installations }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+
+- name: Verify installed JDK binaries
+  ansible.builtin.command:
+    cmd: "{{ item.home }}/bin/java -version"
+  loop: "{{ jenkins_jdk_installations }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.home }})"
+  register: jenkins_jdk_verify
+  changed_when: false
+
+- name: Ensure Jenkins init.groovy.d directory exists
+  ansible.builtin.file:
+    path: "{{ jenkins_home }}/init.groovy.d"
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "0755"
+  become: true
+
+- name: Register JDK tools in Jenkins via init.groovy.d
+  ansible.builtin.template:
+    src: configure-jdk-tools.groovy.j2
+    dest: "{{ jenkins_home }}/init.groovy.d/configure-jdk-tools.groovy"
+    owner: jenkins
+    group: jenkins
+    mode: "0644"
+  become: true
+  notify: Restart Jenkins

@@ -39,10 +39,10 @@ metadata:
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: {{ default_storage_class | default('longhorn') }}
+  storageClassName: {{ kafka_storage_class | default(default_storage_class | default('longhorn')) }}
   resources:
     requests:
-      storage: {{ kafka_storage_size | default('10Gi') }}
+      storage: {{ kafka_storage_size | default('5Gi') }}
 
 ---
 # Dedicated Service for Broker/Controller {{ node.name }}
@@ -93,6 +93,15 @@ spec:
         app.kubernetes.io/part-of: kafka-cluster
     spec:
       enableServiceLinks: false
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/part-of: kafka-cluster
+                topologyKey: kubernetes.io/hostname
       securityContext:
         fsGroup: 1000
         runAsUser: 1000
@@ -140,6 +149,10 @@ spec:
               value: "{{ kafka_transaction_state_log_replication_factor | default('1') }}"
             - name: KAFKA_LOG_DIRS
               value: "/var/lib/kafka/data"
+            - name: KAFKA_LOG_RETENTION_HOURS
+              value: "{{ kafka_log_retention_hours | default('12') }}"
+            - name: KAFKA_LOG_RETENTION_BYTES
+              value: "{{ kafka_log_retention_bytes | default('2147483648') }}"
             - name: KAFKA_HEAP_OPTS
               value: "-Xms{{ kafka_heap_size | default('256m') }} -Xmx{{ kafka_heap_size | default('256m') }}"
           resources:
@@ -152,6 +165,7 @@ spec:
           volumeMounts:
             - name: kafka-data
               mountPath: /var/lib/kafka/data
+              subPath: logs
       volumes:
         - name: kafka-data
           persistentVolumeClaim:

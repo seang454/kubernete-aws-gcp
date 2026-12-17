@@ -1,0 +1,61 @@
+---
+# ============================================================
+# Install Docker Buildx CLI plugin matching the installed
+# Docker flavor on the Jenkins host:
+#   - Ubuntu package (docker.io)        -> docker-buildx
+#   - Docker official repo (docker-ce)  -> docker-buildx-plugin
+# Ensure the jenkins user has Docker access and verify with
+# `sudo -u jenkins docker buildx version`.
+# ============================================================
+
+- name: Check installed Docker package flavor (docker.io vs docker-ce)
+  ansible.builtin.command:
+    cmd: dpkg-query -W -f='${Package}:${Status}\n' docker-ce docker-ce-cli docker.io
+  register: jenkins_docker_pkg_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Determine Docker Buildx apt package to install
+  ansible.builtin.set_fact:
+    jenkins_resolved_docker_buildx_package: >-
+      {{
+        jenkins_docker_buildx_package
+        if (jenkins_docker_buildx_package | default('') | length > 0)
+        else (
+          'docker-buildx-plugin'
+          if (
+            'docker-ce:install ok installed' in (jenkins_docker_pkg_check.stdout | default(''))
+            or 'docker-ce-cli:install ok installed' in (jenkins_docker_pkg_check.stdout | default(''))
+          )
+          else 'docker-buildx'
+        )
+      }}
+
+- name: Install Docker Buildx CLI plugin package
+  ansible.builtin.apt:
+    name: "{{ jenkins_resolved_docker_buildx_package }}"
+    state: present
+    update_cache: true
+  become: true
+
+- name: Ensure jenkins user is a member of the docker group
+  ansible.builtin.user:
+    name: jenkins
+    groups: docker
+    append: true
+  become: true
+  notify: Restart Jenkins
+  when: jenkins_add_to_docker_group | bool
+
+- name: Verify Docker Buildx is working for the jenkins user
+  ansible.builtin.command:
+    cmd: sudo -u jenkins docker buildx version
+  register: jenkins_docker_buildx_verify
+  changed_when: false
+  become: true
+
+- name: Display installed Docker Buildx version
+  ansible.builtin.debug:
+    msg: "{{ jenkins_docker_buildx_verify.stdout_lines }}"
+  when: jenkins_docker_buildx_verify.stdout_lines is defined

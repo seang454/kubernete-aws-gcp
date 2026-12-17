@@ -1,0 +1,20 @@
+---
+# ==========================================================================
+# ansible_kubespray_k8s — post-cluster playbook
+#
+# Runs AFTER Kubespray has deployed the Kubernetes cluster.
+# Untaints all control-plane nodes except those listed in
+# `untaint_masters_exclude` (default: ["master01"]).
+#
+# Run standalone with:
+#   just untaint-masters
+#   # or:
+#   ANSIBLE_LOCAL_TEMP=/tmp TMPDIR=/tmp ansible-playbook -i inventory.ini playbook/post-cluster.yaml
+# ==========================================================================
+
+- name: Post-cluster setup — untaint master nodes except excluded
+  hosts: kube_control_plane[0]
+  become: true
+  gather_facts: false
+  roles:
+    - role: untaint_masters

@@ -26,11 +26,11 @@ gcp_adc_file = "/home/seang/.config/gcloud/application_default_credentials.json"
 
 # Terraform spreads nodes across these zones in order.
 zones = [
-  "asia-east1-a",
+  "asia-southeast1-a",
   "asia-east1-b",
   "asia-east1-c",
   "asia-northeast1-a",
-  "asia-east1-a"
+  "asia-southeast1-b"
 ]
 
 auto_discover_up_zones = true
@@ -154,7 +154,7 @@ gcp_control_plane_count          = 3
 aws_control_plane_count          = 0
 digitalocean_control_plane_count = 0 # Set to 1, 2, or 3 for DigitalOcean master nodes!
 
-gcp_worker_count          = 3
+gcp_worker_count          = 2
 aws_worker_count          = 0
 digitalocean_worker_count = 0 # Set to 2, 4 for DigitalOcean worker nodes!
 

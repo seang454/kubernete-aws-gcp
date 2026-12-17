@@ -11,6 +11,12 @@
   changed_when: false
   failed_when: false
 
+- name: Verify Docker Buildx command
+  ansible.builtin.command: docker buildx version
+  register: service_config_docker_buildx_check
+  changed_when: false
+  failed_when: false
+
 - name: Verify glab command
   ansible.builtin.command: glab --version
   register: service_config_glab_check
@@ -22,5 +28,6 @@
   ansible.builtin.debug:
     msg:
       - "{{ service_config_venv_check.stdout }}"
-      - "Docker: {{ service_config_docker_check.stdout | default('not found') }}"
-      - "glab: {{ service_config_glab_check.stdout | default('not installed') }}"
+      - "Docker: {{ service_config_docker_check.stdout | default('not found', true) }}"
+      - "Docker Buildx: {{ service_config_docker_buildx_check.stdout | default('not found', true) }}"
+      - "glab: {{ service_config_glab_check.stdout | default('not installed', true) }}"

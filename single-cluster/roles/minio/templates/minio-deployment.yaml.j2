@@ -21,13 +21,9 @@ spec:
     spec:
       nodeSelector:
         kubernetes.io/arch: amd64
-      tolerations:
-        - key: "node-role.kubernetes.io/control-plane"
-          operator: "Exists"
-          effect: "NoSchedule"
       containers:
         - name: minio
-          image: {{ minio_image | default('minio/minio:RELEASE.2024-11-07T00-52-20Z') }}
+          image: {{ minio_image | default('coollabsio/minio:RELEASE.2025-10-15T17-29-55Z') }}
           imagePullPolicy: IfNotPresent
           command:
             - minio

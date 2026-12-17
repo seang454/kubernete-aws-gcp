@@ -9,6 +9,13 @@ loki:
     tag: {{ loki_image_tag | default('3.3.0') }}
   config:
     existingSecret: loki-config
+  resources:
+    requests:
+      cpu: "{{ loki_resources.requests.cpu | default('50m') }}"
+      memory: "{{ loki_resources.requests.memory | default('192Mi') }}"
+    limits:
+      cpu: "{{ loki_resources.limits.cpu | default('400m') }}"
+      memory: "{{ loki_resources.limits.memory | default('512Mi') }}"
   readinessProbe:
     httpGet:
       path: /ready

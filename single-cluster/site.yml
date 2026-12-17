@@ -4,9 +4,195 @@
 # Installs Metrics, Logs, Traces, and Dashboards on Kubernetes
 # ==============================================================================
 
+- name: Prepare all Kubernetes nodes for Longhorn storage
+  hosts: k8s_cluster
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Install open-iscsi and nfs-common for Longhorn
+      ansible.builtin.apt:
+        name:
+          - open-iscsi
+          - nfs-common
+        state: present
+        update_cache: true
+      tags: ["always", "storage", "longhorn"]
+
+    - name: Ensure iscsid service is enabled and running
+      ansible.builtin.systemd:
+        name: iscsid
+        enabled: true
+        state: started
+      tags: ["always", "storage", "longhorn"]
+
 - name: Deploy Kubernetes Observability Stack
   hosts: k8s_control_plane[0]
   become: false
+  pre_tasks:
+    - name: Install Python dependencies for Kubernetes Ansible modules via APT
+      ansible.builtin.apt:
+        name:
+          - python3-kubernetes
+          - python3-yaml
+          - python3-jsonpatch
+        state: present
+        update_cache: true
+      become: true
+      tags: ["always", "deps"]
+
+    - name: Ensure .kube directories exist for user and root
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner }}"
+        group: "{{ item.group }}"
+        mode: "0700"
+      loop:
+        - { path: "{{ (kubeconfig_path | default('/home/seang/.kube/config')) | dirname }}", owner: "{{ ansible_user | default('seang') }}", group: "{{ ansible_user | default('seang') }}" }
+        - { path: "/root/.kube", owner: "root", group: "root" }
+      become: true
+      tags: ["always", "deps"]
+
+    - name: Ensure kubeconfig exists for user and root from Kubespray admin.conf
+      ansible.builtin.copy:
+        src: /etc/kubernetes/admin.conf
+        dest: "{{ item.dest }}"
+        remote_src: true
+        owner: "{{ item.owner }}"
+        group: "{{ item.group }}"
+        mode: "0600"
+      loop:
+        - { dest: "{{ kubeconfig_path | default('/home/seang/.kube/config') }}", owner: "{{ ansible_user | default('seang') }}", group: "{{ ansible_user | default('seang') }}" }
+        - { dest: "/root/.kube/config", owner: "root", group: "root" }
+      become: true
+      tags: ["always", "deps"]
+
+    - name: Check if Helm binary is installed on master01
+      ansible.builtin.stat:
+        path: /usr/local/bin/helm
+      register: helm_bin_stat
+      tags: ["always", "deps"]
+
+    - name: Install Helm on master01 if missing
+      ansible.builtin.shell: |
+        curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      args:
+        creates: /usr/local/bin/helm
+      become: true
+      when: not helm_bin_stat.stat.exists
+      tags: ["always", "deps"]
+
+    - name: Add Longhorn Helm repository
+      kubernetes.core.helm_repository:
+        name: longhorn
+        repo_url: https://charts.longhorn.io
+      when: default_storage_class is match('^longhorn')
+      tags: ["always", "storage", "longhorn"]
+
+    - name: Install or upgrade Longhorn via Helm
+      kubernetes.core.helm:
+        name: longhorn
+        chart_ref: longhorn/longhorn
+        release_namespace: longhorn-system
+        create_namespace: true
+        values:
+          defaultSettings:
+            defaultReplicaCount: "{{ longhorn_replica_count | default('2') | int }}"
+        state: present
+        wait: true
+        timeout: "600s"
+      when: default_storage_class is match('^longhorn')
+      tags: ["always", "storage", "longhorn"]
+
+    - name: Install Kubernetes Gateway API CRDs (v1.7.0)
+      ansible.builtin.command:
+        cmd: kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
+      register: gw_api_crds
+      changed_when: "'created' in gw_api_crds.stdout or 'configured' in gw_api_crds.stdout"
+      when: enable_gateway_tls | default(true)
+      tags: ["always", "gateway", "gateway_tls"]
+
+    - name: Add Traefik Helm repository
+      kubernetes.core.helm_repository:
+        name: traefik
+        repo_url: https://traefik.github.io/charts
+      when: enable_gateway_tls | default(true)
+      tags: ["always", "gateway", "gateway_tls"]
+
+    - name: Install or upgrade Traefik with Gateway API enabled
+      kubernetes.core.helm:
+        name: traefik
+        chart_ref: traefik/traefik
+        release_namespace: "{{ traefik_namespace | default('traefik') }}"
+        create_namespace: true
+        values:
+          providers:
+            kubernetesGateway:
+              enabled: true
+            kubernetesCRD:
+              enabled: true
+          gateway:
+            enabled: false
+          service:
+            spec:
+              type: ClusterIP
+        state: present
+        wait: true
+        timeout: "300s"
+      when: enable_gateway_tls | default(true)
+      tags: ["always", "gateway", "gateway_tls"]
+
+    - name: Ensure traefik-gateway Gateway resource exists
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: Gateway
+          metadata:
+            name: "{{ traefik_gateway_name | default('traefik-gateway') }}"
+            namespace: "{{ traefik_namespace | default('traefik') }}"
+          spec:
+            gatewayClassName: traefik
+            listeners:
+              - name: web
+                port: 8000
+                protocol: HTTP
+                allowedRoutes:
+                  namespaces:
+                    from: All
+              - name: websecure
+                port: 8443
+                protocol: HTTPS
+                tls:
+                  mode: Terminate
+                  certificateRefs:
+                    - name: traefik-gateway-tls
+                      namespace: "{{ traefik_namespace | default('traefik') }}"
+                allowedRoutes:
+                  namespaces:
+                    from: All
+      when: enable_gateway_tls | default(true)
+      tags: ["always", "gateway", "gateway_tls"]
+
+    - name: Ensure 2-replica Longhorn StorageClass exists for 60GB nodes
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: "{{ default_storage_class }}"
+          provisioner: driver.longhorn.io
+          allowVolumeExpansion: true
+          reclaimPolicy: Delete
+          volumeBindingMode: Immediate
+          parameters:
+            numberOfReplicas: "{{ longhorn_replica_count | default('2') }}"
+            staleReplicaTimeout: "2880"
+            fromBackup: ""
+            fsType: "ext4"
+      when: default_storage_class is match('^longhorn-')
+      tags: ["always", "storage"]
   roles:
     # 0. S3-Compatible Object Storage Data Lake (MinIO)
     - { role: minio, when: enable_minio | default(true), tags: ["minio", "s3", "storage"] }
@@ -34,6 +220,16 @@
 
     # 5. HTTPS Gateway API & Cloudflare Tunnel (Last Stage)
     - { role: gateway_tls, when: enable_gateway_tls | default(true), tags: ["gateway", "gateway_tls"] }
+
+  post_tasks:
+    - name: Deploy MinIO ServiceMonitor after Prometheus Operator CRDs are ready
+      kubernetes.core.k8s:
+        definition: "{{ lookup('template', 'roles/minio/templates/minio-servicemonitor.yaml.j2') | from_yaml }}"
+        state: present
+      when:
+        - enable_minio | default(true)
+        - enable_prometheus_stack | default(true)
+      tags: ["minio", "prometheus", "prometheus_stack"]
 
 - name: Automatically Verify All Services & Health
   import_playbook: verify.yml

@@ -1,0 +1,41 @@
+// Managed by Ansible (roles/jenkins). Do not edit manually.
+import hudson.model.JDK
+import jenkins.model.Jenkins
+
+def jenkins = Jenkins.get()
+def jdkDescriptor = jenkins.getDescriptor(JDK.class)
+
+if (jdkDescriptor == null) {
+    println "[configure-jdk-tools] WARNING: Could not find Descriptor for hudson.model.JDK"
+    return
+}
+
+def managedJdks = [
+{% for jdk in jenkins_jdk_installations %}
+    '{{ jdk.name }}': '{{ jdk.home }}'{{ "," if not loop.last else "" }}
+{% endfor %}
+]
+
+def existing = new LinkedHashMap<String, JDK>()
+jdkDescriptor.getInstallations().each { jdk ->
+    existing[jdk.name] = jdk
+}
+
+def changed = false
+managedJdks.each { name, home ->
+    def current = existing[name]
+    if (current == null || current.home != home) {
+        existing[name] = new JDK(name, home)
+        changed = true
+        println "[configure-jdk-tools] Configured Jenkins JDK tool: ${name} -> ${home}"
+    }
+}
+
+if (changed) {
+    jdkDescriptor.setInstallations(existing.values().toArray(new JDK[0]))
+    jdkDescriptor.save()
+    jenkins.save()
+    println "[configure-jdk-tools] Saved updated Jenkins JDK installations."
+} else {
+    println "[configure-jdk-tools] Jenkins JDK installations already up to date."
+}

@@ -43,6 +43,8 @@ stringData:
 
     compactor:
       working_directory: /data/loki/compactor
+      retention_enabled: {{ loki_retention_deletes_enabled | default(true) | lower }}
+      delete_request_store: filesystem
       compactor_ring:
         kvstore:
           store: inmemory
@@ -59,6 +61,7 @@ stringData:
     limits_config:
       allow_structured_metadata: true
       volume_enabled: true
+      retention_period: "{{ loki_storage.retention | default('72h') }}"
       reject_old_samples: true
-      reject_old_samples_max_age: "{{ loki_storage.retention | default('168h') }}"
+      reject_old_samples_max_age: "{{ loki_storage.retention | default('72h') }}"
       max_entries_limit_per_query: {{ loki_max_lines | default(5000) }}
