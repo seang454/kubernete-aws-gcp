@@ -35,6 +35,14 @@
     regexp: '(?m)^#?\s*https:\s*\n(?:[ \t].*\n)*'
     replace: "# https block disabled: TLS is terminated by system Nginx.\n"
 
+- name: Set external_url to HTTPS when behind Nginx TLS proxy (fixes containerd 403 on /service/token)
+  ansible.builtin.lineinfile:
+    path: "{{ harbor_install_dir }}/harbor.yml"
+    regexp: '^#?\s*external_url:'
+    line: "external_url: https://{{ harbor_hostname }}"
+    insertafter: '^hostname:'
+  when: harbor_enable_https | default(false) | bool
+
 - name: Set initial Harbor admin password
   ansible.builtin.replace:
     path: "{{ harbor_install_dir }}/harbor.yml"
