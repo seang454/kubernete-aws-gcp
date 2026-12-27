@@ -285,3 +285,26 @@ spec:
     - name: http
       port: 10902
       targetPort: 10902
+---
+# Without this Grafana only sees the central Prometheus, which does not have the clusters that use gRPC.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasource-thanos
+  namespace: "{{ k8s_monitoring_namespace }}"
+  labels:
+    {{ grafana_sidecar_datasources_label | default('grafana_datasource') }}: "1"
+data:
+  thanos-datasource.yaml: |-
+    apiVersion: 1
+    datasources:
+      - name: Thanos (all clusters)
+        type: prometheus
+        access: proxy
+        url: http://thanos-querier.{{ k8s_monitoring_namespace }}.svc.{{ k8s_cluster_domain }}:10902
+        uid: thanos
+        isDefault: false
+        jsonData:
+          httpMethod: POST
+          prometheusType: Thanos
+          timeInterval: 30s
