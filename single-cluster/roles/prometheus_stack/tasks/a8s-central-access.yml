@@ -35,4 +35,5 @@
   ansible.builtin.debug:
     msg: >-
       A8S's login file is {{ (kubeconfig_path | default('/home/seang/.kube/config')) | dirname }}/a8s-central.kubeconfig.
-      Copy it to the machine that runs a8s-cluster and set CENTRAL_MONITORING_KUBECONFIG_PATH to it. Never commit it.
+      Copy it to .kube/a8s-central.kubeconfig in the home folder of the machine that runs a8s-cluster, or anywhere else
+      and set CENTRAL_MONITORING_KUBECONFIG_PATH to it. Never commit it.
