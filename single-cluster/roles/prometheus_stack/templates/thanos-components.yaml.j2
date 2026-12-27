@@ -217,3 +217,71 @@ spec:
     - name: grpc
       port: 10901
       targetPort: 10901
+---
+# New customers' clusters are tried here first, away from the metrics that everybody's dashboards use. A8S fills the
+# list, looks at who answers, and moves a cluster to thanos-querier-sd-clients once it is the right one.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: thanos-checker-sd
+  namespace: "{{ k8s_monitoring_namespace }}"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: thanos-checker
+  namespace: "{{ k8s_monitoring_namespace }}"
+  labels:
+    app.kubernetes.io/name: thanos-checker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: thanos-checker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: thanos-checker
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: thanos-checker
+          image: "quay.io/thanos/thanos:{{ thanos_version | default('v0.37.2') }}"
+          args:
+            - query
+            - --http-address=0.0.0.0:10902
+            - --grpc-address=0.0.0.0:10901
+            - --store.sd-files=/etc/thanos/sd/*.json
+            - --store.sd-interval=1m
+          ports:
+            - name: http
+              containerPort: 10902
+          volumeMounts:
+            - name: sd-candidates
+              mountPath: /etc/thanos/sd
+              readOnly: true
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "64Mi"
+            limits:
+              cpu: "300m"
+              memory: "256Mi"
+      volumes:
+        - name: sd-candidates
+          configMap:
+            name: thanos-checker-sd
+            optional: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: thanos-checker
+  namespace: "{{ k8s_monitoring_namespace }}"
+spec:
+  selector:
+    app.kubernetes.io/name: thanos-checker
+  ports:
+    - name: http
+      port: 10902
+      targetPort: 10902

@@ -1,5 +1,5 @@
 ---
-# A8S's login for this cluster. It can do two things: edit the list of customer clusters, and read Thanos.
+# A8S's login for this cluster. It can edit the two lists of customer clusters, and read Thanos and its checker.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -24,11 +24,11 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["configmaps"]
-    resourceNames: ["thanos-querier-sd-clients"]
+    resourceNames: ["thanos-querier-sd-clients", "thanos-checker-sd"]
     verbs: ["get", "update", "patch"]
   - apiGroups: [""]
     resources: ["services/proxy"]
-    resourceNames: ["http:thanos-querier:10902"]
+    resourceNames: ["http:thanos-querier:10902", "http:thanos-checker:10902"]
     verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
