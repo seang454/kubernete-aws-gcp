@@ -14,6 +14,14 @@ data:
       }
     ]
 ---
+# Customers' clusters. A8S fills this list and keeps it up to date, so it has no "data" here on purpose:
+# that way running this playbook again never removes what A8S wrote.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: thanos-querier-sd-clients
+  namespace: "{{ k8s_monitoring_namespace }}"
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -149,6 +157,14 @@ spec:
       labels:
         app.kubernetes.io/name: thanos-querier
     spec:
+      # Two copies help only when they do not stop together with one node.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: thanos-querier
       containers:
         - name: thanos-querier
           image: "quay.io/thanos/thanos:{{ thanos_version | default('v0.37.2') }}"
@@ -159,6 +175,11 @@ spec:
             - --query.replica-label=prometheus_replica
             - --store=thanos-store-gateway.{{ k8s_monitoring_namespace }}.svc.{{ k8s_cluster_domain }}:10901
             - --store.sd-files=/etc/thanos/sd/endpoints.json
+            - --store.sd-files=/etc/thanos/sd-clients/*.json
+            - --store.sd-interval=1m
+            # One slow or offline customer cluster must not hold up everybody's graphs.
+            - --store.response-timeout={{ thanos_store_response_timeout | default('10s') }}
+            - --query.timeout={{ thanos_query_timeout | default('1m') }}
           ports:
             - name: http
               containerPort: 10902
@@ -168,17 +189,18 @@ spec:
             - name: sd-config
               mountPath: /etc/thanos/sd
               readOnly: true
-          resources:
-            requests:
-              cpu: "{{ thanos_resources.requests.cpu | default('25m') }}"
-              memory: "{{ thanos_resources.requests.memory | default('96Mi') }}"
-            limits:
-              cpu: "{{ thanos_resources.limits.cpu | default('300m') }}"
-              memory: "{{ thanos_resources.limits.memory | default('256Mi') }}"
+            - name: sd-clients
+              mountPath: /etc/thanos/sd-clients
+              readOnly: true
+          resources: {{ thanos_querier_resources | default(thanos_resources) | to_json }}
       volumes:
         - name: sd-config
           configMap:
             name: thanos-querier-sd
+        - name: sd-clients
+          configMap:
+            name: thanos-querier-sd-clients
+            optional: true
 ---
 apiVersion: v1
 kind: Service

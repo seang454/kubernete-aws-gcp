@@ -47,7 +47,15 @@ opensearch_resources:
     memory: "1536Mi"
 
 # Thanos Querier & Store Gateway
-thanos_querier_replicas: 1
+thanos_querier_replicas: 2
+# Answers for all customer clusters together, so it needs more than the other Thanos parts
+thanos_querier_resources:
+  requests:
+    cpu: "50m"
+    memory: "128Mi"
+  limits:
+    cpu: "1000m"
+    memory: "1Gi"
 thanos_store_replicas: 1
 thanos_resources:
   requests:

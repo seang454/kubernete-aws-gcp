@@ -59,3 +59,9 @@
     state: present
     definition: "{{ lookup('template', 'thanos-components.yaml.j2') | from_yaml_all | list }}"
   when: enable_thanos_sidecar | default(true)
+
+- name: Create the limited login that A8S uses
+  ansible.builtin.import_tasks: a8s-central-access.yml
+  when:
+    - enable_thanos_sidecar | default(true)
+    - enable_a8s_central_access | default(true)

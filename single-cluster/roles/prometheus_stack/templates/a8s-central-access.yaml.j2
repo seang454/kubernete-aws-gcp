@@ -1,0 +1,46 @@
+---
+# A8S's login for this cluster. It can do two things: edit the list of customer clusters, and read Thanos.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: a8s-central-access
+  namespace: "{{ k8s_monitoring_namespace }}"
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: a8s-central-access-token
+  namespace: "{{ k8s_monitoring_namespace }}"
+  annotations:
+    kubernetes.io/service-account.name: a8s-central-access
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: a8s-central-access
+  namespace: "{{ k8s_monitoring_namespace }}"
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["thanos-querier-sd-clients"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["services/proxy"]
+    resourceNames: ["http:thanos-querier:10902"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: a8s-central-access
+  namespace: "{{ k8s_monitoring_namespace }}"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: a8s-central-access
+subjects:
+  - kind: ServiceAccount
+    name: a8s-central-access
+    namespace: "{{ k8s_monitoring_namespace }}"
