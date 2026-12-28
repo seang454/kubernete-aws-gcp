@@ -1,0 +1,75 @@
+---
+# A Docker that is already there is used as it is, because other tools may run on it.
+- name: Look for Docker
+  ansible.builtin.command: docker --version
+  register: common_docker
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Look for Docker Compose
+  ansible.builtin.command: docker compose version
+  register: common_compose
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install Docker from docker.com
+  when: common_docker.rc != 0
+  block:
+    - name: Create the folder for repository keys
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Download the key of the Docker repository
+      ansible.builtin.get_url:
+        url: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}/gpg"
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+
+    - name: Add the Docker repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/docker.list
+        content: >
+          deb [arch={{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts['architecture']] }} signed-by=/etc/apt/keyrings/docker.asc]
+          https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }} {{ ansible_facts['distribution_release'] }} stable
+        mode: "0644"
+
+    - name: Install Docker and Compose
+      ansible.builtin.apt:
+        name: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
+        update_cache: true
+
+- name: Add Compose to a Docker that has none
+  when: common_docker.rc == 0 and common_compose.rc != 0
+  block:
+    - name: See which Docker package is installed
+      ansible.builtin.command: dpkg-query -W docker-ce
+      register: common_docker_ce
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Install Compose from the same source
+      ansible.builtin.apt:
+        name: "{{ 'docker-compose-plugin' if common_docker_ce.rc == 0 else 'docker-compose-v2' }}"
+        update_cache: true
+
+- name: Start Docker now and after a reboot
+  ansible.builtin.systemd:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Look for the shared network
+  ansible.builtin.command: docker network inspect {{ tools_network }}
+  register: common_network
+  changed_when: false
+  failed_when: false
+
+- name: Create the shared network
+  ansible.builtin.command: docker network create {{ tools_network }}
+  changed_when: true
+  when: common_network.rc | default(0) != 0

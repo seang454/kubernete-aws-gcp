@@ -1,0 +1,3 @@
+---
+mongo_express_image: mongo-express:1.0.2
+mongo_express_memory: 192M

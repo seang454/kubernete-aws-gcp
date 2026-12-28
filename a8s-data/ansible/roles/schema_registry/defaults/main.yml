@@ -1,0 +1,4 @@
+---
+schema_registry_image: confluentinc/cp-schema-registry:7.8.0
+schema_registry_memory: 384M
+schema_registry_heap: "-Xms128m -Xmx256m"

@@ -1,0 +1,7 @@
+---
+kafka_image: confluentinc/cp-kafka:7.8.0
+kafka_memory: 512M  # for each broker
+kafka_heap: "-Xms256m -Xmx384m"
+# Every cluster should have its own: docker run --rm confluentinc/cp-kafka:7.8.0 kafka-storage random-uuid
+# Never change it once Kafka holds data.
+kafka_cluster_id: 4L6g3nShT-eMCtK--X86sw

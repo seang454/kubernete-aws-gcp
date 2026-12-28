@@ -1,0 +1,9 @@
+---
+- name: Deploy debezium (the first time it builds an image, which takes some minutes)
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: deploy
+  vars:
+    tool: debezium
+    tool_files: [Dockerfile]
+    tool_wait_seconds: 900

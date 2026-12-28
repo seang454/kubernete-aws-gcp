@@ -1,0 +1,4 @@
+---
+mailpit_image: axllent/mailpit:v1.35
+mailpit_memory: 128M
+mailpit_max_messages: 5000

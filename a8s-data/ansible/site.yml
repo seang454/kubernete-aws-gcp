@@ -1,0 +1,102 @@
+---
+# ansible-playbook site.yml                  everything that is switched on in group_vars/all/tools.yml
+# ansible-playbook site.yml --tags redis     one tool only
+- name: Prepare the servers
+  hosts: all
+  tags: [always]
+  roles:
+    - role: common
+
+- name: Install PostgreSQL
+  hosts: postgres
+  tags: [postgres]
+  roles:
+    - role: postgres
+      when: postgres_enabled | bool
+
+- name: Install MongoDB
+  hosts: mongodb
+  tags: [mongodb]
+  roles:
+    - role: mongodb
+      when: mongodb_enabled | bool
+
+- name: Install Mongo Express
+  hosts: mongo_express
+  tags: [mongo_express]
+  roles:
+    - role: mongo_express
+      when: mongo_express_enabled | bool
+
+- name: Install Redis
+  hosts: redis
+  tags: [redis]
+  roles:
+    - role: redis
+      when: redis_enabled | bool
+
+- name: Install Kafka
+  hosts: kafka
+  tags: [kafka]
+  roles:
+    - role: kafka
+      when: kafka_enabled | bool
+
+- name: Install Schema Registry
+  hosts: schema_registry
+  tags: [schema_registry]
+  roles:
+    - role: schema_registry
+      when: schema_registry_enabled | bool
+
+- name: Install Debezium
+  hosts: debezium
+  tags: [debezium]
+  roles:
+    - role: debezium
+      when: debezium_enabled | bool
+
+- name: Install Kafka UI
+  hosts: kafka_ui
+  tags: [kafka_ui]
+  roles:
+    - role: kafka_ui
+      when: kafka_ui_enabled | bool
+
+- name: Install Mailpit
+  hosts: mailpit
+  tags: [mailpit]
+  roles:
+    - role: mailpit
+      when: mailpit_enabled | bool
+
+- name: Install Vault
+  hosts: vault
+  tags: [vault]
+  roles:
+    - role: vault
+      when: vault_enabled | bool
+
+- name: Install Oracle
+  hosts: oracle
+  tags: [oracle]
+  roles:
+    - role: oracle
+      when: oracle_enabled | bool
+
+- name: Show what runs
+  hosts: all
+  gather_facts: false
+  tags: [always]
+  tasks:
+    - name: Read the containers of this project
+      ansible.builtin.command: >-
+        docker ps -a --filter "label=a8s.tool" --format "{% raw %}{{.Names}}: {{.Status}}{% endraw %}"
+      register: running
+      changed_when: false
+      when: tools_here | length > 0
+
+    - name: Show them
+      ansible.builtin.debug:
+        var: running.stdout_lines
+      when: running.stdout_lines is defined

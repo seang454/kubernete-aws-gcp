@@ -1,0 +1,23 @@
+{% import 'compose.j2' as compose %}
+services:
+  schema-registry-itp:
+    image: {{ schema_registry_image }}
+{{ compose.service('schema_registry', 'schema-registry-itp', schema_registry_memory, tools_network, common_log_max_size) }}
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry-itp
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      # The schemas themselves are stored in this Kafka topic, so there is no volume
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC: _schemas
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR: {{ kafka_ports | length }}
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: "{{ kafka_bootstrap }}"
+      SCHEMA_REGISTRY_HEAP_OPTS: "{{ schema_registry_heap }}"
+    ports:
+{{ compose.ports(tool_binds, schema_registry_port, 8081) }}
+    healthcheck:
+      test: [CMD, bash, -c, exec 3<>/dev/tcp/localhost/8081]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+{{ compose.network(tools_network) }}

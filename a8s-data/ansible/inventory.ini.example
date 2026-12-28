@@ -1,0 +1,41 @@
+# 1. Your servers. tool_address is the address that OTHER machines use to reach this server:
+#    its private IP. Without it the tools only answer on the server itself.
+[servers]
+data-1  ansible_host=10.0.0.11  ansible_user=ubuntu  ansible_ssh_private_key_file=~/.ssh/id_rsa  tool_address=10.0.0.11
+# data-2  ansible_host=10.0.0.12  ansible_user=ubuntu  ansible_ssh_private_key_file=~/.ssh/id_rsa  tool_address=10.0.0.12
+# This machine itself:
+# local   ansible_connection=local
+
+# 2. Which tool goes on which server. To move a tool, write another server under its name.
+[postgres]
+data-1
+
+[mongodb]
+data-1
+
+[mongo_express]
+data-1
+
+[redis]
+data-1
+
+[kafka]
+data-1
+
+[schema_registry]
+data-1
+
+[debezium]
+data-1
+
+[kafka_ui]
+data-1
+
+[mailpit]
+data-1
+
+[vault]
+data-1
+
+[oracle]
+data-1

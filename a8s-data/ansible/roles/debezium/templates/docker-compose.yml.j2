@@ -1,0 +1,31 @@
+{% import 'compose.j2' as compose %}
+services:
+  debezium-kafka-connect-itp:
+    build: .
+    # A changed Dockerfile gets a new name, so the image is built again
+    image: a8s-debezium:{{ (lookup('ansible.builtin.file', role_path | dirname ~ '/debezium/templates/Dockerfile.j2') | hash('sha256'))[:12] }}
+{{ compose.service('debezium', 'debezium-kafka-connect-itp', debezium_memory, tools_network, common_log_max_size) }}
+    environment:
+      GROUP_ID: cdc_connect-group
+      BOOTSTRAP_SERVERS: "{{ kafka_bootstrap }}"
+      CONFIG_STORAGE_TOPIC: cdc_connect_configs
+      OFFSET_STORAGE_TOPIC: cdc_connect_offsets
+      STATUS_STORAGE_TOPIC: cdc_connect_status
+      CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: {{ kafka_ports | length }}
+      CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: {{ kafka_ports | length }}
+      CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: {{ kafka_ports | length }}
+      KEY_CONVERTER: io.confluent.connect.avro.AvroConverter
+      VALUE_CONVERTER: io.confluent.connect.avro.AvroConverter
+      CONNECT_KEY_CONVERTER_SCHEMA_REGISTRY_URL: "{{ schema_registry_url }}"
+      CONNECT_VALUE_CONVERTER_SCHEMA_REGISTRY_URL: "{{ schema_registry_url }}"
+      KAFKA_HEAP_OPTS: "{{ debezium_heap }}"
+    ports:
+{{ compose.ports(tool_binds, debezium_port, 8083) }}
+    healthcheck:
+      test: [CMD, bash, -c, exec 3<>/dev/tcp/localhost/8083]
+      interval: 10s
+      timeout: 5s
+      retries: 24
+      start_period: 60s
+
+{{ compose.network(tools_network) }}

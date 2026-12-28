@@ -1,0 +1,26 @@
+{% import 'compose.j2' as compose %}
+{# The hash of redis.conf goes into a label, so Redis restarts when it changes. #}
+{% set conf = lookup('ansible.builtin.template', role_path | dirname ~ '/redis/templates/redis.conf.j2') %}
+services:
+  itp-redis:
+    image: {{ redis_image }}
+{{ compose.service('redis', 'itp-redis', redis_memory, tools_network, common_log_max_size, conf) }}
+    command: [redis-server, /usr/local/etc/redis/redis.conf]
+    environment:
+      REDISCLI_AUTH: {{ compose.secret(redis_password) }}
+    ports:
+{{ compose.ports(tool_binds, redis_port, 6379) }}
+    volumes:
+      - ./redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - itp_redis_data:/data
+    healthcheck:
+      test: [CMD-SHELL, redis-cli ping | grep -q PONG]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+
+volumes:
+  itp_redis_data:
+
+{{ compose.network(tools_network) }}

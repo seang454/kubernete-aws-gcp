@@ -1,0 +1,15 @@
+---
+- name: Log in to the Oracle registry
+  ansible.builtin.command:
+    cmd: docker login container-registry.oracle.com -u {{ oracle_registry_username | quote }} --password-stdin
+    stdin: "{{ oracle_registry_password }}"
+  changed_when: false
+  no_log: true
+
+- name: Deploy oracle (the first time it creates the database, which can take half an hour)
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: deploy
+  vars:
+    tool: oracle
+    tool_wait_seconds: 3600

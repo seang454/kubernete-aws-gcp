@@ -1,0 +1,28 @@
+---
+postgres_image: postgres:17.5-bullseye
+postgres_databases:
+  micro:
+    port: "{{ postgres_micro_port }}"
+    memory: 512M
+    max_connections: 300
+    databases:
+      - db_a8s_cluster
+      - db_a8s_provisioner
+      - db_a8s_workspace_command
+      - db_a8s_workspace_query
+      - db_a8s_dbaas_command
+      - db_a8s_dbaas_query
+      - db_a8s_git
+      - db_a8s_orchestrator
+      - db_a8s_secret
+      - db_a8s_dns
+      - db_a8s_billing
+      - db_a8s_backup
+      - db_a8s_notification
+      - db_a8s_monitoring
+  iam:
+    port: "{{ postgres_iam_port }}"
+    memory: 384M
+    max_connections: 100
+    databases:
+      - db_a8s_iam

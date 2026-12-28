@@ -1,0 +1,28 @@
+{% import 'compose.j2' as compose %}
+services:
+{% for name, server in postgres_databases.items() %}
+  pg-itp-{{ name }}-db:
+    image: {{ postgres_image }}
+{{ compose.service('postgres', 'pg-itp-' ~ name ~ '-db', server.memory, tools_network, common_log_max_size) }}
+    environment:
+      POSTGRES_USER: {{ postgres_user | to_json }}
+      POSTGRES_PASSWORD: {{ compose.secret(postgres_password) }}
+    # wal_level and the slots are what Debezium needs
+    command: [postgres, -c, max_connections={{ server.max_connections }}, -c, wal_level=logical, -c, max_replication_slots=10, -c, max_wal_senders=10]
+    ports:
+{{ compose.ports(tool_binds, server.port, 5432) }}
+    volumes:
+      - pg-itp-{{ name }}-vol:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+{% endfor %}
+
+volumes:
+{% for name in postgres_databases %}
+  pg-itp-{{ name }}-vol:
+{% endfor %}
+
+{{ compose.network(tools_network) }}

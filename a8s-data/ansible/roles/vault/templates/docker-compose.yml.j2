@@ -1,0 +1,34 @@
+{% import 'compose.j2' as compose %}
+services:
+  vault-itp:
+    image: {{ vault_image }}
+{{ compose.service('vault', 'vault-itp', vault_memory, tools_network, common_log_max_size) }}
+    cap_add: [IPC_LOCK]
+    environment:
+      VAULT_ADDR: http://127.0.0.1:8200
+{% if vault_dev_mode | bool %}
+      VAULT_DEV_ROOT_TOKEN_ID: {{ compose.secret(vault_root_token) }}
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+    command: [server, -dev]
+{% else %}
+      VAULT_LOCAL_CONFIG: '{"storage": {"file": {"path": "/vault/file"}}, "listener": [{"tcp": {"address": "0.0.0.0:8200", "tls_disable": true}}], "ui": true, "disable_mlock": true}'
+    command: [server]
+    volumes:
+      - vault_itp_data:/vault/file
+{% endif %}
+    ports:
+{{ compose.ports(tool_binds, vault_port, 8200) }}
+    healthcheck:
+      # 2 means "running, but sealed", which only you can solve
+      test: [CMD-SHELL, 'vault status > /dev/null 2>&1; [ $$? -ne 1 ]']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+{% if not vault_dev_mode | bool %}
+
+volumes:
+  vault_itp_data:
+{% endif %}
+
+{{ compose.network(tools_network) }}

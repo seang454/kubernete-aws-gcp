@@ -1,0 +1,21 @@
+---
+- name: Deploy postgres
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: deploy
+  vars:
+    tool: postgres
+
+# Runs every time, so a database that is added to the list later is created too.
+- name: Create the missing databases
+  ansible.builtin.shell: |
+    docker exec {{ container }} psql -U {{ postgres_user | quote }} -d postgres -tAc \
+      "select 1 from pg_database where datname = '{{ item.1 }}'" | grep -q 1 && exit 0
+    docker exec {{ container }} createdb -U {{ postgres_user | quote }} -O {{ postgres_user | quote }} {{ item.1 | quote }} && echo created
+  vars:
+    container: "pg-itp-{{ item.0.key }}-db"
+  loop: "{{ postgres_databases | dict2items | subelements('value.databases') }}"
+  loop_control:
+    label: "{{ item.0.key }}: {{ item.1 }}"
+  register: postgres_created
+  changed_when: "'created' in postgres_created.stdout"

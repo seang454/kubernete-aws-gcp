@@ -1,0 +1,13 @@
+---
+# true = install, false = skip. false does not remove a tool that already runs: use uninstall.yml for that.
+postgres_enabled: true
+mongodb_enabled: true
+mongo_express_enabled: true    # web page for MongoDB, needs mongodb
+redis_enabled: true
+kafka_enabled: true
+schema_registry_enabled: true  # needs kafka
+debezium_enabled: true         # needs kafka and schema_registry
+kafka_ui_enabled: true         # needs kafka
+mailpit_enabled: true
+vault_enabled: true
+oracle_enabled: false          # about 8 GB to download, 2.5 GB of memory and an Oracle account

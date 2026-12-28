@@ -1,0 +1,17 @@
+{% import 'compose.j2' as compose %}
+services:
+  oracle-itp:
+    image: {{ oracle_image }}
+{{ compose.service('oracle', 'oracle-itp', oracle_memory, tools_network, common_log_max_size) }}
+    environment:
+      ORACLE_PWD: {{ compose.secret(oracle_password) }}
+      ENABLE_ARCHIVELOG: "true"
+    ports:
+{{ compose.ports(tool_binds, oracle_port, 1521) }}
+    volumes:
+      - oracle_data_itp:/opt/oracle/oradata
+
+volumes:
+  oracle_data_itp:
+
+{{ compose.network(tools_network) }}

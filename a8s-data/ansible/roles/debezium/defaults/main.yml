@@ -1,0 +1,3 @@
+---
+debezium_memory: 768M
+debezium_heap: "-Xms256m -Xmx512m"

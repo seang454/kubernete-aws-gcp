@@ -1,0 +1,27 @@
+{% import 'compose.j2' as compose %}
+services:
+  itp-mailpit:
+    image: {{ mailpit_image }}
+{{ compose.service('mailpit', 'itp-mailpit', mailpit_memory, tools_network, common_log_max_size) }}
+    environment:
+      MP_MAX_MESSAGES: {{ mailpit_max_messages }}
+      MP_DATABASE: /data/mailpit.db
+      # A test mailbox: it takes any login and delivers nothing
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    ports:
+{{ compose.ports(tool_binds, mailpit_smtp_port, 1025) }}
+{{ compose.ports(tool_binds, mailpit_web_port, 8025) }}
+    volumes:
+      - itp_mailpit_data:/data
+    healthcheck:
+      test: [CMD, /mailpit, readyz]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+
+volumes:
+  itp_mailpit_data:
+
+{{ compose.network(tools_network) }}

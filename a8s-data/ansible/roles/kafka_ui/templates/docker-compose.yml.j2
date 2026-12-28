@@ -1,0 +1,28 @@
+{% import 'compose.j2' as compose %}
+services:
+  kafka-ui-itp:
+    image: {{ kafka_ui_image }}
+{{ compose.service('kafka_ui', 'kafka-ui-itp', kafka_ui_memory, tools_network, common_log_max_size) }}
+    environment:
+      AUTH_TYPE: LOGIN_FORM
+      SPRING_SECURITY_USER_NAME: {{ kafka_ui_user | to_json }}
+      SPRING_SECURITY_USER_PASSWORD: {{ compose.secret(kafka_ui_password) }}
+      KAFKA_CLUSTERS_0_NAME: a8s
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: "{{ kafka_bootstrap }}"
+{% if 'schema_registry' in tools_enabled %}
+      KAFKA_CLUSTERS_0_SCHEMAREGISTRY: "{{ schema_registry_url }}"
+{% endif %}
+{% if 'debezium' in tools_enabled %}
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: debezium
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: "{{ debezium_url }}"
+{% endif %}
+    ports:
+{{ compose.ports(tool_binds, kafka_ui_port, 8080) }}
+    healthcheck:
+      test: [CMD-SHELL, wget -q -O /dev/null http://localhost:8080/actuator/health]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 40s
+
+{{ compose.network(tools_network) }}

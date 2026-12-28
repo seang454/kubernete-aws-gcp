@@ -1,0 +1,15 @@
+{% import 'compose.j2' as compose %}
+{% set login = (mongodb_user | urlencode | replace('/', '%2F')) ~ ':' ~ (mongodb_password | string | urlencode | replace('/', '%2F')) %}
+services:
+  mongo-express-itp:
+    image: {{ mongo_express_image }}
+{{ compose.service('mongo_express', 'mongo-express-itp', mongo_express_memory, tools_network, common_log_max_size) }}
+    environment:
+      ME_CONFIG_MONGODB_URL: {{ compose.secret('mongodb://' ~ login ~ '@' ~ mongodb_address ~ '/?authSource=admin') }}
+      ME_CONFIG_MONGODB_ENABLE_ADMIN: "true"
+      ME_CONFIG_BASICAUTH_USERNAME: {{ mongo_express_user | to_json }}
+      ME_CONFIG_BASICAUTH_PASSWORD: {{ compose.secret(mongo_express_password) }}
+    ports:
+{{ compose.ports(tool_binds, mongo_express_port, 8081) }}
+
+{{ compose.network(tools_network) }}

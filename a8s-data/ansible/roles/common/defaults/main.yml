@@ -1,0 +1,15 @@
+---
+# What each tool needs before it can be installed
+common_needs:
+  mongo_express: [mongodb]
+  schema_registry: [kafka]
+  debezium: [kafka, schema_registry]
+  kafka_ui: [kafka]
+common_secrets:
+  postgres: [postgres_password]
+  mongodb: [mongodb_password]
+  mongo_express: [mongodb_password, mongo_express_password]
+  redis: [redis_password]
+  kafka_ui: [kafka_ui_password]
+  vault: "{{ ['vault_root_token'] if vault_dev_mode | bool else [] }}"
+  oracle: [oracle_password, oracle_registry_username, oracle_registry_password]

@@ -1,0 +1,45 @@
+{% import 'compose.j2' as compose %}
+{% set brokers = kafka_ports | length %}
+{% set voters = [] %}
+{% for id in range(1, brokers + 1) %}{% set _ = voters.append(id ~ '@kafka-' ~ id ~ '-itp:9091') %}{% endfor %}
+services:
+{% for port in kafka_ports %}
+{% set name = 'kafka-' ~ loop.index ~ '-itp' %}
+  {{ name }}:
+    image: {{ kafka_image }}
+{{ compose.service('kafka', name, kafka_memory, tools_network, common_log_max_size) }}
+    environment:
+      CLUSTER_ID: {{ kafka_cluster_id | to_json }}
+      KAFKA_NODE_ID: {{ loop.index }}
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "{{ voters | join(',') }}"
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://:9090,CONTROLLER://{{ name }}:9091,EXTERNAL://:9092
+      # PLAINTEXT is for containers on this server, EXTERNAL for everything else
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://{{ name }}:9090,EXTERNAL://{{ kafka_advertised_host }}:{{ port }}
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: {{ brokers }}
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: {{ brokers }}
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: {{ 2 if brokers == 3 else 1 }}
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: "{{ kafka_heap }}"
+    ports:
+{{ compose.ports(tool_binds, port, 9092) }}
+    volumes:
+      - kafka_{{ loop.index }}_itp_vol:/var/lib/kafka/data
+    healthcheck:
+      test: [CMD, bash, -c, exec 3<>/dev/tcp/localhost/9090]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+{% endfor %}
+
+volumes:
+{% for port in kafka_ports %}
+  kafka_{{ loop.index }}_itp_vol:
+{% endfor %}
+
+{{ compose.network(tools_network) }}

@@ -1,0 +1,5 @@
+---
+mongodb_image: mongo:7.0
+mongodb_memory: 512M
+mongodb_cache_gb: 0.25
+mongodb_databases: [a8s_security_db, a8s_audit_db, a8s_ai_db, a8s_terminal_db]

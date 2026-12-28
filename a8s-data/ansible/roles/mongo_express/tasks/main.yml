@@ -1,0 +1,7 @@
+---
+- name: Deploy mongo_express
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: deploy
+  vars:
+    tool: mongo_express

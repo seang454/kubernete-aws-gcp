@@ -1,0 +1,12 @@
+---
+- name: Check the settings
+  ansible.builtin.include_tasks: checks.yml
+
+- name: Prepare a server that gets at least one tool
+  when: tools_here | length > 0
+  block:
+    - name: Set up the system
+      ansible.builtin.include_tasks: system.yml
+
+    - name: Set up Docker
+      ansible.builtin.include_tasks: docker.yml

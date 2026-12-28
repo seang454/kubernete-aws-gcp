@@ -1,0 +1,3 @@
+// Runs on the very first start only. MongoDB needs one collection before a database exists;
+// Spring creates all the others.
+{{ mongodb_databases | to_json }}.forEach(name => db.getSiblingDB(name).createCollection('_init'));

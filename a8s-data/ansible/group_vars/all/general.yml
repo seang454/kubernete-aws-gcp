@@ -1,0 +1,71 @@
+---
+# ---- Every server ------------------------------------------------------------
+tools_dir: /opt/a8s-data       # compose files; the data itself is in Docker volumes
+tools_network: itp-net         # tools on the same server reach each other by container name
+common_timezone: ""            # for example Asia/Phnom_Penh; empty = leave the server as it is
+common_swap_gb: 0              # creates /swapfile when the server has no swap yet; 0 = none
+common_log_max_size: 10m       # per container, 3 files are kept
+
+# Set tool_address for each server in inventory.ini. 127.0.0.1 = only the server itself can connect.
+tool_address: 127.0.0.1
+# Only change this when the server does not own tool_address itself, for example a public cloud IP.
+# 0.0.0.0 opens the ports to everybody who can reach the server, and Docker goes around ufw.
+tool_bind_address: "{{ tool_address }}"
+
+# ---- Ports on the server -----------------------------------------------------
+postgres_micro_port: 16851
+postgres_iam_port: 16852
+mongodb_port: 27017
+mongo_express_port: 8085
+redis_port: 6379
+kafka_ports: [29092, 29094, 29096]  # one broker per port; use one or three
+schema_registry_port: 8081
+debezium_port: 8083
+kafka_ui_port: 18000
+mailpit_smtp_port: 1025
+mailpit_web_port: 8025
+vault_port: 8200
+oracle_port: 1521
+
+# ---- User names (passwords are in secrets.yml) --------------------------------
+postgres_user: itpusr
+mongodb_user: itpusr
+mongo_express_user: admin
+kafka_ui_user: admin
+
+# true = as before: ready at once with vault_root_token, but every secret is lost when Vault restarts.
+# false = secrets are kept. You must then initialise and unseal it yourself, see README.md.
+vault_dev_mode: true
+
+# ---- Worked out from the above, no need to change ------------------------------
+tool_switches:
+  postgres: "{{ postgres_enabled | bool }}"
+  mongodb: "{{ mongodb_enabled | bool }}"
+  mongo_express: "{{ mongo_express_enabled | bool }}"
+  redis: "{{ redis_enabled | bool }}"
+  kafka: "{{ kafka_enabled | bool }}"
+  schema_registry: "{{ schema_registry_enabled | bool }}"
+  debezium: "{{ debezium_enabled | bool }}"
+  kafka_ui: "{{ kafka_ui_enabled | bool }}"
+  mailpit: "{{ mailpit_enabled | bool }}"
+  vault: "{{ vault_enabled | bool }}"
+  oracle: "{{ oracle_enabled | bool }}"
+tools_enabled: "{{ tool_switches | dict2items | selectattr('value', 'in', [true, 'True']) | map(attribute='key') | list }}"
+tools_here: "{{ tools_enabled | intersect(group_names) }}"
+tool_binds: "{{ ['0.0.0.0'] if tool_bind_address == '0.0.0.0' else ['127.0.0.1', tool_bind_address] | unique }}"
+kafka_advertised_host: "{{ 'localhost' if tool_address == '127.0.0.1' else tool_address }}"
+
+# A tool on the same server is reached by container name, one on another server by its address.
+kafka_bootstrap: >-
+  {{ (range(1, kafka_ports | length + 1) | map('regex_replace', '^(.*)$', 'kafka-\1-itp:9090') | join(','))
+     if 'kafka' in group_names
+     else (kafka_ports | map('regex_replace', '^(.*)$', hostvars[groups['kafka'][0]].tool_address ~ ':\1') | join(',')) }}
+schema_registry_url: >-
+  {{ 'http://schema-registry-itp:8081' if 'schema_registry' in group_names
+     else 'http://' ~ hostvars[groups['schema_registry'][0]].tool_address ~ ':' ~ schema_registry_port }}
+debezium_url: >-
+  {{ 'http://debezium-kafka-connect-itp:8083' if 'debezium' in group_names
+     else 'http://' ~ hostvars[groups['debezium'][0]].tool_address ~ ':' ~ debezium_port }}
+mongodb_address: >-
+  {{ 'mongodb-itp:27017' if 'mongodb' in group_names
+     else hostvars[groups['mongodb'][0]].tool_address ~ ':' ~ mongodb_port }}

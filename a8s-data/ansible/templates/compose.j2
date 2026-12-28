@@ -1,0 +1,29 @@
+{# Shared by the docker-compose.yml of every tool. #}
+{% macro ports(binds, published, target) %}
+{% for bind in binds %}
+      - "{{ bind }}:{{ published }}:{{ target }}"
+{% endfor %}
+{% endmacro %}
+{% macro service(tool, name, memory, network, log_size, config='') %}
+    container_name: {{ name }}
+    restart: unless-stopped
+    networks: [{{ network }}]
+    labels:
+      a8s.tool: {{ tool }}
+{% if config %}
+      a8s.config: {{ config | hash('sha256') }}
+{% endif %}
+    logging:
+      driver: json-file
+      options: {max-size: "{{ log_size }}", max-file: "3"}
+    deploy:
+      resources:
+        limits: {memory: {{ memory }}}
+{% endmacro %}
+{% macro network(name) %}
+networks:
+  {{ name }}:
+    external: true
+{% endmacro %}
+{# A password as a YAML string; compose would read a single $ as a variable. #}
+{% macro secret(value) %}{{ value | string | replace('$', '$$') | to_json }}{% endmacro %}

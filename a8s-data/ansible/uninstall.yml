@@ -1,0 +1,31 @@
+---
+# ansible-playbook uninstall.yml -e tool=redis                        removes the containers, keeps the data
+# ansible-playbook uninstall.yml -e tool=redis -e delete_data=true    also deletes the data, for good
+- name: Remove one tool
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Check the name of the tool
+      ansible.builtin.assert:
+        that: tool | default('') in tool_switches
+        fail_msg: "Add -e tool=<name>, with one of: {{ tool_switches | join(', ') }}"
+      run_once: true
+
+    - name: Look for the tool on this server
+      ansible.builtin.stat:
+        path: "{{ tools_dir }}/{{ tool }}/docker-compose.yml"
+      register: compose_file
+
+    - name: Remove its containers
+      community.docker.docker_compose_v2:
+        project_name: "a8s-{{ tool | replace('_', '-') }}"
+        project_src: "{{ tools_dir }}/{{ tool }}"
+        state: absent
+        remove_volumes: "{{ delete_data | default(false) | bool }}"
+      when: compose_file.stat.exists
+
+    - name: Remove its compose files
+      ansible.builtin.file:
+        path: "{{ tools_dir }}/{{ tool }}"
+        state: absent
+      when: compose_file.stat.exists

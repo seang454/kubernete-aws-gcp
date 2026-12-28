@@ -1,0 +1,46 @@
+---
+- name: Install basic packages
+  ansible.builtin.apt:
+    name: [ca-certificates, curl]
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Set the timezone
+  community.general.timezone:
+    name: "{{ common_timezone }}"
+  when: common_timezone | length > 0
+
+- name: Create swap
+  when:
+    - common_swap_gb | int > 0
+    - ansible_facts['swaptotal_mb'] | int == 0
+  block:
+    - name: Reserve the swap file
+      ansible.builtin.command:
+        cmd: "fallocate -l {{ common_swap_gb | int }}G /swapfile"
+        creates: /swapfile
+
+    - name: Protect the swap file
+      ansible.builtin.file:
+        path: /swapfile
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Switch the swap file on
+      ansible.builtin.shell: mkswap /swapfile && swapon /swapfile
+      changed_when: true
+
+    - name: Keep the swap file after a reboot
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: '^/swapfile\s'
+        line: /swapfile none swap sw 0 0
+
+- name: Create the folder for the compose files
+  ansible.builtin.file:
+    path: "{{ tools_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"

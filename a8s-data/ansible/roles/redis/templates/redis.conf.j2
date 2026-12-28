@@ -1,0 +1,10 @@
+requirepass {{ redis_password | string | to_json }}
+
+maxmemory {{ redis_maxmemory }}
+maxmemory-policy allkeys-lru
+
+save 900 1
+save 300 10
+save 60 10000
+appendonly yes
+dir /data

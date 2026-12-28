@@ -1,0 +1,8 @@
+---
+- name: Deploy redis
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: deploy
+  vars:
+    tool: redis
+    tool_files: [redis.conf]

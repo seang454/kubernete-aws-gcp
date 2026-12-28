@@ -1,0 +1,4 @@
+---
+redis_image: redis:8-alpine
+redis_maxmemory: 256mb
+redis_memory: 384M  # must stay above redis_maxmemory, or the container is killed when Redis fills up

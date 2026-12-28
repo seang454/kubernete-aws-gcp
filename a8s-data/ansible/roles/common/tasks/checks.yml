@@ -1,0 +1,51 @@
+---
+# All of this fails before anything is changed on a server.
+- name: Every tool that is switched on needs a server
+  ansible.builtin.assert:
+    that: groups[item] | default([]) | length > 0
+    fail_msg: "{{ item }} is switched on, but inventory.ini has no server under [{{ item }}]."
+    quiet: true
+  loop: "{{ tools_enabled }}"
+  run_once: true
+
+- name: Kafka runs on one server, with one or three brokers
+  ansible.builtin.assert:
+    that:
+      - groups['kafka'] | length == 1
+      - kafka_ports | length in [1, 3]
+    fail_msg: "Write exactly one server under [kafka], and one or three ports in kafka_ports."
+    quiet: true
+  when: "'kafka' in tools_enabled"
+  run_once: true
+
+- name: Tools that need another tool
+  ansible.builtin.assert:
+    that: common_needs[item] | difference(tools_enabled) | length == 0
+    fail_msg: "{{ item }} needs {{ common_needs[item] | join(' and ') }}. Switch that on too in group_vars/all/tools.yml."
+    quiet: true
+  loop: "{{ common_needs | list | intersect(tools_enabled) }}"
+  run_once: true
+
+- name: A tool on another server must be reachable
+  ansible.builtin.assert:
+    that: item in group_names or hostvars[groups[item][0]].tool_address != '127.0.0.1'
+    fail_msg: >-
+      {{ inventory_hostname }} needs {{ item }} on {{ groups[item][0] }}.
+      Set tool_address for {{ groups[item][0] }} in inventory.ini, for example to its private IP.
+    quiet: true
+  loop: "{{ common_needs | dict2items | selectattr('key', 'in', tools_here) | map(attribute='value') | flatten | unique }}"
+
+- name: Passwords must be filled in
+  ansible.builtin.assert:
+    that: lookup('ansible.builtin.vars', item, default='') | string not in ['', 'CHANGE_ME']
+    fail_msg: "Fill in {{ item }} in group_vars/all/secrets.yml (copy it from secrets.yml.example)."
+    quiet: true
+  loop: "{{ common_secrets | dict2items | selectattr('key', 'in', tools_enabled) | map(attribute='value') | flatten | unique }}"
+  run_once: true
+
+- name: Only Ubuntu and Debian are supported
+  ansible.builtin.assert:
+    that: ansible_facts['distribution'] in ['Ubuntu', 'Debian']
+    fail_msg: "{{ inventory_hostname }} runs {{ ansible_facts['distribution'] }}."
+    quiet: true
+  when: tools_here | length > 0

@@ -1,0 +1,28 @@
+---
+# Shared by all tools: include_role common, tasks_from deploy, with tool: <name of the role>.
+- name: "Create the folder of {{ tool }}"
+  ansible.builtin.file:
+    path: "{{ tools_dir }}/{{ tool }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: "Write the files of {{ tool }}"
+  ansible.builtin.template:
+    src: "{{ role_path | dirname }}/{{ tool }}/templates/{{ item }}.j2"
+    dest: "{{ tools_dir }}/{{ tool }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "{{ '0600' if item == 'docker-compose.yml' else '0644' }}"  # containers must read the others; the folder is closed
+  loop: "{{ (tool_files | default([])) + ['docker-compose.yml'] }}"
+  diff: false  # the files hold passwords
+
+- name: "Start {{ tool }} and wait until it is healthy"
+  community.docker.docker_compose_v2:
+    project_name: "a8s-{{ tool | replace('_', '-') }}"
+    project_src: "{{ tools_dir }}/{{ tool }}"
+    state: present
+    remove_orphans: true
+    wait: true
+    wait_timeout: "{{ tool_wait_seconds | default(300) }}"

@@ -1,0 +1,7 @@
+---
+- name: Deploy schema_registry
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: deploy
+  vars:
+    tool: schema_registry
