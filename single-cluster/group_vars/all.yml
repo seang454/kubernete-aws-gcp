@@ -193,7 +193,9 @@ pyroscope_resources:
 pyroscope_storage:
   enabled: true
   storage_class: "{{ default_storage_class }}"
-  size: "3Gi"
+  size: "5Gi"  # Longhorn cannot promise more on the servers that hold it
+# Its own default is 31 days, which filled the disk and made every query fail
+pyroscope_retention: "3d"
 
 # ------------------------------------------------------------------------------
 # 7c. ROLE: GRAFANA TEMPO DISTRIBUTED TRACING (`roles/tempo`)

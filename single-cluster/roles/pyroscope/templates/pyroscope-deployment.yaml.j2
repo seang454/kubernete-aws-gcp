@@ -36,6 +36,8 @@ spec:
     spec:
       securityContext:
         fsGroup: 10001
+        # Checking the owner of every file made a restart take very long
+        fsGroupChangePolicy: OnRootMismatch
         runAsUser: 10001
         runAsNonRoot: true
 {% if pyroscope_node_selector is defined and pyroscope_node_selector %}
@@ -53,6 +55,7 @@ spec:
             - "-server.http-listen-port={{ pyroscope_port | default(4040) }}"
             - "-storage.backend=filesystem"
             - "-storage.filesystem.dir=/var/lib/pyroscope"
+            - "-retention-period={{ pyroscope_retention | default('3d') }}"
           ports:
             - name: http-api
               containerPort: {{ pyroscope_port | default(4040) }}
