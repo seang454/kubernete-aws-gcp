@@ -56,6 +56,13 @@ spec:
             - "-storage.backend=filesystem"
             - "-storage.filesystem.dir=/var/lib/pyroscope"
             - "-retention-period={{ pyroscope_retention | default('6h') }}"
+            # Otherwise it waits another six hours before it deletes anything, and checks only every 15 minutes
+            - "-metastore.index.cleanup-grace-period=30m"
+            - "-metastore.index.cleanup-interval=1m"
+            # Its list of all files. Lost at every restart unless it is on the volume, and then old files stay forever
+            - "-metastore.data-dir=/var/lib/pyroscope/metastore/data"
+            - "-metastore.raft.dir=/var/lib/pyroscope/metastore/raft"
+            - "-metastore.raft.snapshots-dir=/var/lib/pyroscope/metastore/raft"
           ports:
             - name: http-api
               containerPort: {{ pyroscope_port | default(4040) }}
