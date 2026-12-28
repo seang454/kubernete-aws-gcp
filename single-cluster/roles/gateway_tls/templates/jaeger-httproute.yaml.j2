@@ -16,6 +16,14 @@ spec:
         - path:
             type: PathPrefix
             value: /
+{% if jaeger_auth_enabled | default(true) %}
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: jaeger-basic-auth
+{% endif %}
       backendRefs:
         - name: {{ jaeger_service_name | default('jaeger') }}
           port: {{ jaeger_query_port | default(16686) }}

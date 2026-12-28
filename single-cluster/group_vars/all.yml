@@ -477,6 +477,12 @@ enable_minio_route: true
 enable_minio_s3_route: true
 enable_otlp_ingest_route: true
 
+# Login for the public Jaeger address. Never write the password here: run Ansible with JAEGER_AUTH_PASSWORD set.
+# Without it, an existing login stays as it is.
+jaeger_auth_enabled: true
+jaeger_auth_user: "a8s-admin"
+jaeger_auth_password: "{{ lookup('env', 'JAEGER_AUTH_PASSWORD') }}"
+
 # Cross-Cluster OTLP/Loki Ingestion Auth (Traefik BasicAuth — 100% Free, No Cloudflare Zero Trust Card Needed)
 otlp_auth_enabled: true
 otlp_auth_user: "a8s-telemetry"

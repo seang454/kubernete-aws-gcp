@@ -1,0 +1,11 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: jaeger-basic-auth
+  namespace: {{ k8s_monitoring_namespace | default('monitoring') }}
+  labels:
+    app.kubernetes.io/name: jaeger
+spec:
+  basicAuth:
+    secret: jaeger-basic-auth-secret
+    removeHeader: true

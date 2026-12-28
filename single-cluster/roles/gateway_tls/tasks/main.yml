@@ -170,6 +170,51 @@
     - enable_opensearch | default(true)
     - enable_opensearch_dashboards | default(true)
 
+# Jaeger has no users of its own and shows the requests of every customer, so its public address needs a login.
+# The password is never stored in this repository: set JAEGER_AUTH_PASSWORD to create or change it.
+- name: Generate the htpasswd entry for the Jaeger login
+  ansible.builtin.command: >
+    python3 -c 'import base64, hashlib, os; print(os.environ["JAEGER_USER"] + ":{SHA}" + base64.b64encode(hashlib.sha1(os.environ["JAEGER_PASSWORD"].encode()).digest()).decode())'
+  environment:
+    JAEGER_USER: "{{ jaeger_auth_user | default('a8s-admin') }}"
+    JAEGER_PASSWORD: "{{ jaeger_auth_password | default('') }}"
+  register: jaeger_htpasswd_result
+  changed_when: false
+  no_log: true
+  when:
+    - enable_jaeger_route | default(true)
+    - enable_jaeger | default(true)
+    - jaeger_auth_enabled | default(true)
+    - jaeger_auth_password | default('') | length > 0
+
+- name: Create the Jaeger login from JAEGER_AUTH_PASSWORD
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: jaeger-basic-auth-secret
+        namespace: "{{ k8s_monitoring_namespace | default('monitoring') }}"
+      type: Opaque
+      stringData:
+        users: "{{ jaeger_htpasswd_result.stdout }}"
+  no_log: true
+  when:
+    - enable_jaeger_route | default(true)
+    - enable_jaeger | default(true)
+    - jaeger_auth_enabled | default(true)
+    - jaeger_auth_password | default('') | length > 0
+
+- name: Deploy Traefik BasicAuth Middleware for Jaeger
+  kubernetes.core.k8s:
+    definition: "{{ lookup('template', 'jaeger-basic-auth.yaml.j2') | from_yaml }}"
+    state: present
+  when:
+    - enable_jaeger_route | default(true)
+    - enable_jaeger | default(true)
+    - jaeger_auth_enabled | default(true)
+
 - name: Deploy Gateway API HTTPRoute for Jaeger UI
   kubernetes.core.k8s:
     definition: "{{ lookup('template', 'jaeger-httproute.yaml.j2') | from_yaml }}"
