@@ -55,7 +55,7 @@ spec:
             - "-server.http-listen-port={{ pyroscope_port | default(4040) }}"
             - "-storage.backend=filesystem"
             - "-storage.filesystem.dir=/var/lib/pyroscope"
-            - "-retention-period={{ pyroscope_retention | default('3d') }}"
+            - "-retention-period={{ pyroscope_retention | default('6h') }}"
           ports:
             - name: http-api
               containerPort: {{ pyroscope_port | default(4040) }}
@@ -67,6 +67,7 @@ spec:
             initialDelaySeconds: 30
             periodSeconds: 5
             failureThreshold: 12
+            timeoutSeconds: 5
           livenessProbe:
             httpGet:
               path: /ready
@@ -74,6 +75,7 @@ spec:
             initialDelaySeconds: 90
             periodSeconds: 15
             failureThreshold: 5
+            timeoutSeconds: 5
           resources:
             requests:
               cpu: {{ (pyroscope_resources.requests.cpu if (pyroscope_resources is defined and pyroscope_resources.requests is defined) else '10m') }}

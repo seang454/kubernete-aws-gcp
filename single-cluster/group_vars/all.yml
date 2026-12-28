@@ -186,16 +186,16 @@ pyroscope_port: 4040
 pyroscope_resources:
   requests:
     cpu: "10m"
-    memory: "128Mi"
+    memory: "256Mi"
   limits:
     cpu: "300m"
-    memory: "384Mi"
+    memory: "768Mi"  # was killed at 384Mi
 pyroscope_storage:
   enabled: true
   storage_class: "{{ default_storage_class }}"
   size: "5Gi"  # Longhorn cannot promise more on the servers that hold it
-# Its own default is 31 days, which filled the disk and made every query fail
-pyroscope_retention: "3d"
+# Its own default is 31 days, which filled the disk and made every query fail. With 70 workloads, one hour took 0.34 GB
+pyroscope_retention: "6h"
 
 # ------------------------------------------------------------------------------
 # 7c. ROLE: GRAFANA TEMPO DISTRIBUTED TRACING (`roles/tempo`)
