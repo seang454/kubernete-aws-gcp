@@ -1,0 +1,10 @@
+# The other end of the bridge, on the Jenkins server: /etc/a8s-bridge/config.yml
+tunnel: c5e22400-3c7b-4e99-8d95-5b75b7350ab2
+credentials-file: /etc/cloudflared/credentials.json
+no-autoupdate: true
+ingress:
+  - hostname: argocd-bridge.seang.shop
+    service: tcp://127.0.0.1:30843
+  - hostname: harbor-bridge.seang.shop
+    service: tcp://127.0.0.1:443
+  - service: http_status:404
