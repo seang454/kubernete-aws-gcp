@@ -13,8 +13,21 @@
       APT::Keep-Downloaded-Packages "false";
 
 - name: Clean existing APT package cache to reclaim disk space
-  ansible.builtin.apt:
-    clean: true
+  # Not the apt module: it neither waits for another apt here nor says why it failed.
+  ansible.builtin.command: apt-get clean
+  environment:
+    LC_ALL: C
+  register: apt_clean
+  until: apt_clean.rc == 0 or 'lock' not in apt_clean.stderr
+  retries: 30
+  delay: 10
+  changed_when: false
+  ignore_errors: true
+
+- name: Warn when the APT package cache could not be cleaned
+  ansible.builtin.debug:
+    msg: "Going on without cleaning the package cache: {{ apt_clean.stderr | default(apt_clean.msg, true) }}"
+  when: apt_clean is failed
 
 - name: Update apt cache
   ansible.builtin.apt:
