@@ -7,6 +7,9 @@ YOUR_PROD_JENKINS_VM_IP ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/
 [nexus]
 YOUR_PROD_NEXUS_VM_IP ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
 
+[minio]
+YOUR_PROD_MINIO_VM_IP ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
+
 [defectdojo]
 YOUR_PROD_DEFECTDOJO_VM_IP ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
 

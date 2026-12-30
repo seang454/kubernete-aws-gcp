@@ -1,0 +1,27 @@
+---
+# The S3 API that programs use, and the web page for people.
+minio_domain: "minio.example.com"
+minio_console_domain: "minio-console.example.com"
+
+certbot_email: "admin@example.com"
+certbot_staging: false
+minio_enable_https: true
+
+# Keep the password out of Git: group_vars/minio/secrets.yml (ignored by Git) or Ansible Vault.
+minio_root_user: minioadmin
+minio_root_password: ""
+
+# The official minio/minio image can no longer be downloaded. This is the maintained community build of it.
+# Pin a version: a new one should only come when you choose it.
+minio_image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+
+minio_network: minio
+minio_data_volume: minio-data
+
+# Nginx is the only way in, so Docker publishes these only on this VM. SonarQube already has port 9000.
+minio_bind_address: "127.0.0.1"
+minio_api_port: 9010
+minio_console_port: 9011
+
+# Buckets to create. Existing ones are never changed or deleted.
+minio_buckets: []

@@ -1,0 +1,115 @@
+---
+# ============================================================
+# Role: minio
+# Purpose: Deploy MinIO (S3 object storage) via Docker
+#          Configure Nginx + HTTPS for the S3 API and the console
+#          Create the buckets in minio_buckets
+# ============================================================
+
+- name: Validate MinIO login
+  ansible.builtin.assert:
+    that:
+      - minio_root_user | length >= 3
+      - minio_root_password | length >= 12
+    fail_msg: >-
+      Set minio_root_password (12 characters or more) in group_vars/minio/secrets.yml or Ansible Vault.
+    quiet: true
+
+- name: Validate MinIO HTTPS settings
+  ansible.builtin.assert:
+    that:
+      - minio_domain != "minio.example.com"
+      - minio_console_domain != "minio-console.example.com"
+      - minio_domain != minio_console_domain
+      - certbot_email != "admin@example.com"
+    fail_msg: "Set minio_domain, minio_console_domain, and certbot_email before enabling MinIO HTTPS."
+  when: minio_enable_https | bool
+
+- name: Ensure Docker service is enabled and started
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+  become: true
+
+- name: Create MinIO Docker network
+  community.docker.docker_network:
+    name: "{{ minio_network }}"
+    state: present
+  become: true
+
+- name: Create MinIO data Docker volume
+  community.docker.docker_volume:
+    name: "{{ minio_data_volume }}"
+    state: present
+  become: true
+
+- name: Run MinIO container
+  community.docker.docker_container:
+    name: minio
+    image: "{{ minio_image }}"
+    command: ["server", "/data", "--address", ":9000", "--console-address", ":9001"]
+    state: started
+    restart_policy: unless-stopped
+    networks:
+      - name: "{{ minio_network }}"
+    volumes:
+      - "{{ minio_data_volume }}:/data"
+    env:
+      MINIO_ROOT_USER: "{{ minio_root_user }}"
+      MINIO_ROOT_PASSWORD: "{{ minio_root_password }}"
+      MINIO_BROWSER_REDIRECT_URL: "{{ 'https' if minio_enable_https | bool else 'http' }}://{{ minio_console_domain }}"
+    ports:
+      - "{{ minio_bind_address }}:{{ minio_api_port }}:9000"
+      - "{{ minio_bind_address }}:{{ minio_console_port }}:9001"
+    ulimits:
+      - nofile:65536:65536
+  become: true
+  no_log: true
+
+- name: Wait for MinIO to become available
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ minio_api_port }}/minio/health/live"
+    status_code: 200
+  register: minio_health
+  until: minio_health.status == 200
+  retries: 30
+  delay: 2
+
+- name: Create MinIO buckets
+  ansible.builtin.command:
+    argv: [docker, exec, -e, MC_HOST_local, minio, mc, mb, --ignore-existing, "local/{{ item }}"]
+  # Given as environment, so that the password is not in the list of processes.
+  environment:
+    MC_HOST_local: "http://{{ minio_root_user | urlencode }}:{{ minio_root_password | urlencode | replace('/', '%2F') }}@127.0.0.1:9000"
+  loop: "{{ minio_buckets }}"
+  become: true
+  changed_when: false
+
+- name: Configure Nginx and HTTPS for the MinIO S3 API
+  ansible.builtin.include_tasks: site.yml
+  vars:
+    site_name: minio
+    site_domain: "{{ minio_domain }}"
+    site_port: "{{ minio_api_port }}"
+
+- name: Configure Nginx and HTTPS for the MinIO console
+  ansible.builtin.include_tasks: site.yml
+  vars:
+    site_name: minio-console
+    site_domain: "{{ minio_console_domain }}"
+    site_port: "{{ minio_console_port }}"
+
+- name: Ensure Certbot auto-renewal timer is enabled
+  ansible.builtin.systemd:
+    name: certbot.timer
+    enabled: true
+    state: started
+  become: true
+  when: minio_enable_https | bool
+
+- name: Print MinIO addresses
+  ansible.builtin.debug:
+    msg:
+      - "Console: {{ 'https' if minio_enable_https | bool else 'http' }}://{{ minio_console_domain }}"
+      - "S3 API: {{ 'https' if minio_enable_https | bool else 'http' }}://{{ minio_domain }}"

@@ -1,0 +1,11 @@
+---
+# Copy this to group_vars/minio/secrets.yml (ignored by Git). Not to group_vars/minio.yml:
+# Ansible ignores that file, because the folder group_vars/minio/ has the same name.
+minio_root_user: "minioadmin"
+minio_root_password: "REPLACE_WITH_STRONG_PASSWORD"
+
+# Only without Terraform DNS:
+# minio_domain: "minio.your-domain.com"
+# minio_console_domain: "minio-console.your-domain.com"
+
+# minio_buckets: ["backups"]

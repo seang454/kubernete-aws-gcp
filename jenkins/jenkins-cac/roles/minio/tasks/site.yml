@@ -1,0 +1,103 @@
+---
+# One Nginx site with its own certificate. Needs site_name, site_domain and site_port.
+
+- name: Ensure Nginx is started and enabled
+  ansible.builtin.systemd:
+    name: nginx
+    state: started
+    enabled: true
+  become: true
+
+- name: Ensure ACME challenge webroot exists
+  ansible.builtin.file:
+    path: /var/www/html
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Restore valid SSL certificate backup if available ({{ site_domain }})
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: restore.yml
+  vars:
+    cert_domain: "{{ site_domain }}"
+  when: minio_enable_https | bool
+
+- name: Inspect existing certificate issuer ({{ site_domain }})
+  ansible.builtin.command:
+    cmd: "openssl x509 -in /etc/letsencrypt/live/{{ site_domain }}/fullchain.pem -noout -issuer"
+  register: site_certificate
+  changed_when: false
+  failed_when: false
+  become: true
+
+# Let's Encrypt writes "(STAGING)" into the name of its test certificates.
+- name: Determine whether a certificate must be requested ({{ site_domain }})
+  ansible.builtin.set_fact:
+    site_has_certificate: "{{ minio_enable_https | bool and site_certificate.rc == 0 }}"
+    site_needs_certificate: >-
+      {{ minio_enable_https | bool and (site_certificate.rc != 0
+         or ('STAGING' in site_certificate.stdout) != (certbot_staging | bool)) }}
+
+- name: Deploy Nginx site ({{ site_domain }})
+  ansible.builtin.template:
+    src: site.conf.j2
+    dest: "/etc/nginx/sites-available/{{ site_name }}"
+    mode: "0644"
+  vars:
+    https_ready: "{{ site_has_certificate }}"
+  become: true
+  notify: Reload Nginx
+
+- name: Enable Nginx site ({{ site_domain }})
+  ansible.builtin.file:
+    src: "/etc/nginx/sites-available/{{ site_name }}"
+    dest: "/etc/nginx/sites-enabled/{{ site_name }}"
+    state: link
+    force: true
+  become: true
+  notify: Reload Nginx
+
+- name: Test Nginx configuration ({{ site_domain }})
+  ansible.builtin.command: nginx -t
+  changed_when: false
+  become: true
+
+- name: Reload Nginx now ({{ site_domain }})
+  ansible.builtin.meta: flush_handlers
+
+- name: Obtain Let's Encrypt certificate ({{ site_domain }})
+  ansible.builtin.command:
+    argv: >-
+      {{ ['certbot', 'certonly', '--webroot', '-w', '/var/www/html', '-d', site_domain, '--cert-name', site_domain,
+          '--non-interactive', '--agree-tos', '--email', certbot_email, '--deploy-hook', 'systemctl reload nginx']
+         + (['--staging'] if certbot_staging | bool else [])
+         + (['--force-renewal'] if site_has_certificate | bool else []) }}
+  become: true
+  register: site_certbot
+  until: site_certbot.rc == 0
+  retries: 3
+  delay: 15
+  when: site_needs_certificate | bool
+
+- name: Back up valid SSL certificate to local machine ({{ site_domain }})
+  ansible.builtin.include_role:
+    name: certbot_backup
+    tasks_from: backup.yml
+  vars:
+    cert_domain: "{{ site_domain }}"
+  when: minio_enable_https | bool
+
+- name: Switch Nginx site to HTTPS ({{ site_domain }})
+  ansible.builtin.template:
+    src: site.conf.j2
+    dest: "/etc/nginx/sites-available/{{ site_name }}"
+    mode: "0644"
+  vars:
+    https_ready: true
+  become: true
+  notify: Reload Nginx
+  when: site_needs_certificate | bool
+
+- name: Reload Nginx with the certificate ({{ site_domain }})
+  ansible.builtin.meta: flush_handlers

@@ -7,6 +7,9 @@ YOUR_STAGING_JENKINS_VM_IP ansible_user=ubuntu ansible_ssh_private_key_file=~/.s
 [nexus]
 YOUR_STAGING_NEXUS_VM_IP ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
 
+[minio]
+YOUR_STAGING_MINIO_VM_IP ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
+
 [defectdojo]
 YOUR_STAGING_DEFECTDOJO_VM_IP ansible_user=ubuntu ansible_ssh_private_key_file=~/.ssh/id_rsa
 

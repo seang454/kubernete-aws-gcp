@@ -285,6 +285,18 @@ ansible-playbook -i inventories/dev/hosts.ini playbooks/nexus.yml -e nexus_reset
 
 This deletes Nexus repositories, blob stores, and local Nexus configuration stored in the Docker volume.
 
+## MinIO
+
+Object storage that speaks the S3 API. It needs two domains: one for programs (S3 API) and one for the web console.
+
+```bash
+cp group_vars/minio.yml.example group_vars/minio/secrets.yml   # then set the password
+ansible-playbook -i inventories/dev/hosts.ini playbooks/minio.yml
+```
+
+The official `minio/minio` image can no longer be downloaded, so the role uses the maintained community build
+`pgsty/minio`. To update, change `minio_image`. The files stay in the Docker volume `minio-data`.
+
 ## HTTPS With Certbot
 
 The service roles use Nginx plus Certbot for HTTPS.

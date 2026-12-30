@@ -32,6 +32,11 @@ locals {
       jenkins_domain = try(var.cloudflare_dns_records.jenkins.hostname, "")
     }
 
+    minio = {
+      minio_domain         = try(var.cloudflare_dns_records.minio.hostname, "")
+      minio_console_domain = try(var.cloudflare_dns_records.minio_console.hostname, "")
+    }
+
     nexus = {
       nexus_domain             = try(var.cloudflare_dns_records.nexus.hostname, "")
       nexus_docker_repo_domain = try(var.cloudflare_dns_records.nexus_docker.hostname, "")

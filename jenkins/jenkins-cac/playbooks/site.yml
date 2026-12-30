@@ -49,6 +49,16 @@
     - nexus
   tags: ["nexus", "heavy"]
 
+- name: Configure MinIO servers
+  hosts: minio
+  become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
+  roles:
+    - minio
+  tags: ["minio"]
+
 - name: Configure DefectDojo servers
   hosts: defectdojo
   become: true

@@ -1,0 +1,9 @@
+---
+- name: Configure MinIO server
+  hosts: minio
+  become: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: 300
+  roles:
+    - minio

@@ -32,6 +32,7 @@ When a VM reboots, all services are configured to automatically boot back up wit
 | **DefectDojo** | Docker Compose | Docker Engine (`unless-stopped`) | `/opt/defectdojo/docker-compose.override.yml` |
 | **Harbor** | Docker Compose | Systemd Wrapper (`harbor.service`) | `/etc/systemd/system/harbor.service` |
 | **Nexus** | Docker Container | Docker Engine (`unless-stopped`) | Ansible `community.docker.docker_container` |
+| **MinIO** | Docker Container | Docker Engine (`unless-stopped`) | [`roles/minio/tasks/main.yml`](roles/minio/tasks/main.yml) |
 | **Vault** | Native Binary | Systemd (`vault.service`) | `/etc/systemd/system/vault.service` |
 
 ---
